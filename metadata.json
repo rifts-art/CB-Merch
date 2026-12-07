@@ -1,0 +1,6 @@
+{
+  "name": "CBMerch",
+  "description": "Your Editing Resources. One Marketplace. Free Twixtor clips and premium CCs, shakes, effects, and editing packs by Chor Bazzar.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
