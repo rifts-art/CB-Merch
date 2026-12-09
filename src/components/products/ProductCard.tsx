@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Play } from 'lucide-react';
 import { FallbackImage } from '../ui/FallbackImage';
-import { getPublicStorageUrl } from '../../services/supabase';
+import { getPublicStorageUrl } from '../../services/media';
 import { formatINR } from '../../utils/formatters';
 import type { Product } from '../../types';
 
@@ -16,7 +16,7 @@ export function ProductCard({ product }: ProductCardProps) {
   return (
     <Link
       to={`/product/${product.slug}`}
-      className="group flex flex-col rounded-xl border border-[#29231F] bg-[#181513] overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-[#795B45]/70 hover:shadow-xl focus-visible:outline-2 focus-visible:outline-[#795B45]"
+      className="group flex flex-col rounded-xl border border-[#29231F] bg-texture-surface overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-[#795B45]/70 hover:shadow-xl focus-visible:outline-2 focus-visible:outline-[#795B45]"
     >
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#1D1916]">
         <FallbackImage
@@ -26,7 +26,11 @@ export function ProductCard({ product }: ProductCardProps) {
           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
         />
         <div
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent"
+          className="pointer-events-none absolute inset-0 overlay-media-scrim"
+          aria-hidden="true"
+        />
+        <div
+          className="pointer-events-none absolute inset-0 bg-halftone-dense opacity-0 transition-opacity duration-300 group-hover:opacity-45"
           aria-hidden="true"
         />
         {hasVideoPreview && (

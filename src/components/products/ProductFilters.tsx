@@ -1,4 +1,4 @@
-import { Search, SlidersHorizontal } from 'lucide-react';
+import { Search, SlidersHorizontal, X } from 'lucide-react';
 
 interface ProductFiltersProps {
   search: string;
@@ -37,8 +37,18 @@ export function ProductFilters({
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
             aria-label={searchPlaceholder}
-            className="w-full rounded-lg border border-[#29231F] bg-[#181513] pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-[#E8DDCE]/45 focus:border-[#795B45] focus:outline-none min-h-[44px]"
+            className="w-full rounded-lg border border-[#29231F] bg-[#181513]/95 pl-10 pr-10 py-2.5 text-sm text-white placeholder:text-[#E8DDCE]/45 focus:border-[#795B45] focus:outline-none min-h-[44px]"
           />
+          {search.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onSearchChange('')}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-[#E8DDCE]/60 hover:bg-[#29231F] hover:text-white transition-colors"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -50,7 +60,7 @@ export function ProductFilters({
             id="catalog-sort"
             value={sort}
             onChange={(e) => onSortChange(e.target.value as typeof sort)}
-            className="rounded-lg border border-[#29231F] bg-[#181513] px-3.5 py-2.5 text-sm text-[#E8DDCE] focus:border-[#795B45] focus:outline-none min-h-[44px]"
+            className="rounded-lg border border-[#29231F] bg-[#181513]/95 px-3.5 py-2.5 text-sm text-[#E8DDCE] focus:border-[#795B45] focus:outline-none min-h-[44px]"
           >
             <option value="latest">Latest Uploads</option>
             <option value="oldest">Oldest First</option>
@@ -71,7 +81,7 @@ export function ProductFilters({
               className={`rounded-lg px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-colors min-h-[38px] ${
                 active
                   ? 'bg-[#795B45] text-white'
-                  : 'bg-[#181513] border border-[#29231F] text-[#E8DDCE]/75 hover:text-white hover:border-[#795B45]/50'
+                  : 'bg-[#181513]/95 border border-[#29231F] text-[#E8DDCE]/75 hover:text-white hover:border-[#795B45]/50'
               }`}
             >
               {cat}

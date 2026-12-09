@@ -1,5 +1,5 @@
-import { isSupabaseConfigured, supabase } from './supabase';
-import { isValidHttpsUrl, validateUploadFile } from '../utils/formatters';
+import { isValidHttpsUrl } from '../utils/formatters';
+import { invalidatePublicCatalogCache } from './catalogService';
 import type {
   AdminInvitation,
   AdminOverviewStats,
@@ -7,151 +7,120 @@ import type {
   AdminUser,
   Announcement,
   ContentType,
+  MediaLibraryItem,
   Product,
   ProductCategory,
   ProductType,
   SiteContentMap,
   SiteSettingsMap,
-  StorageObjectItem,
 } from '../types';
 
-function requireClient() {
-  if (!isSupabaseConfigured || !supabase) {
-    throw new Error('Supabase is not configured.');
+async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set('X-Requested-With', 'XMLHttpRequest');
+  if (init.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
   }
-  return supabase;
+
+  const res = await fetch(url, {
+    ...init,
+    credentials: 'include',
+    headers,
+  });
+
+  const text = await res.text();
+  let parsed: Record<string, unknown> = {};
+  if (text) {
+    try {
+      parsed = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      parsed = {};
+    }
+  }
+
+  if (!res.ok) {
+    const message =
+      typeof parsed.error === 'string' && parsed.error.trim().length > 0
+        ? parsed.error
+        : `Request failed (${res.status}).`;
+    throw new Error(message);
+  }
+
+  return parsed as T;
 }
 
-export async function fetchAdminProfile(authUserId: string): Promise<AdminUser | null> {
-  const client = requireClient();
-  const { data, error } = await client
-    .from('admins')
-    .select('*')
-    .eq('auth_user_id', authUserId)
-    .maybeSingle();
-
-  if (error) throw new Error(error.message);
-  return data as AdminUser | null;
+// ---------------------------------------------------------------------------
+// AUTHENTICATION & SESSION
+// ---------------------------------------------------------------------------
+export interface AdminSessionResponse {
+  configured: boolean;
+  authenticated: boolean;
+  admin: AdminUser | null;
 }
 
-export async function fetchAdminOverviewStats(): Promise<AdminOverviewStats> {
-  const client = requireClient();
-
-  const [
-    totalProductsRes,
-    publishedProductsRes,
-    freeRes,
-    premiumRes,
-    totalAnnRes,
-    pubAnnRes,
-    adminsRes,
-  ] = await Promise.all([
-    client.from('products').select('id', { count: 'exact', head: true }),
-    client.from('products').select('id', { count: 'exact', head: true }).eq('is_published', true),
-    client.from('products').select('id', { count: 'exact', head: true }).eq('product_type', 'FREE'),
-    client.from('products').select('id', { count: 'exact', head: true }).eq('product_type', 'PREMIUM'),
-    client.from('announcements').select('id', { count: 'exact', head: true }),
-    client.from('announcements').select('id', { count: 'exact', head: true }).eq('is_published', true),
-    client.from('admins').select('id', { count: 'exact', head: true }),
-  ]);
-
+function normalizeAdminUser(raw: Record<string, unknown> | null | undefined): AdminUser | null {
+  if (!raw || typeof raw.id !== 'string' || typeof raw.email !== 'string') return null;
   return {
-    totalProducts: totalProductsRes.count ?? 0,
-    publishedProducts: publishedProductsRes.count ?? 0,
-    freeTwixtors: freeRes.count ?? 0,
-    premiumResources: premiumRes.count ?? 0,
-    totalAnnouncements: totalAnnRes.count ?? 0,
-    publishedAnnouncements: pubAnnRes.count ?? 0,
-    totalAdmins: adminsRes.count ?? 0,
+    id: raw.id,
+    auth_user_id: typeof raw.auth_user_id === 'string' ? raw.auth_user_id : raw.id,
+    email: raw.email,
+    role: raw.role === 'OWNER' ? 'OWNER' : 'ADMIN',
+    invited_by: typeof raw.invited_by === 'string' ? raw.invited_by : null,
+    created_at: typeof raw.created_at === 'string' ? raw.created_at : new Date().toISOString(),
   };
 }
 
-export async function fetchAdminProducts(productType?: ProductType): Promise<Product[]> {
-  const client = requireClient();
-  let query = client
-    .from('products')
-    .select('*, product_media(*)')
-    .order('created_at', { ascending: false });
+export async function fetchAdminSession(): Promise<AdminSessionResponse> {
+  const data = await apiFetch<{
+    configured?: boolean;
+    authenticated?: boolean;
+    admin?: Record<string, unknown> | null;
+  }>('/api/admin-auth', { method: 'GET' });
 
-  if (productType) {
-    query = query.eq('product_type', productType);
-  }
-
-  const { data, error } = await query;
-  if (error) throw new Error(error.message);
-
-  return (data || []).map((row) => ({
-    ...(row as Product),
-    product_media: Array.isArray(row.product_media)
-      ? [...row.product_media].sort((a, b) => a.sort_order - b.sort_order)
-      : [],
-  }));
+  return {
+    configured: Boolean(data.configured),
+    authenticated: Boolean(data.authenticated),
+    admin: normalizeAdminUser(data.admin),
+  };
 }
 
-export async function uploadStorageAsset(
-  bucket: 'product-banners' | 'product-previews' | 'site-media',
-  file: File,
-  folder: string
-): Promise<string> {
-  const client = requireClient();
-  const kind =
-    bucket === 'product-previews' && file.type.startsWith('video/') ? 'video' : 'image';
-
-  const errMsg = validateUploadFile(file, kind);
-  if (errMsg) throw new Error(errMsg);
-
-  const safeExt = file.name.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '') || 'bin';
-  const objectPath = `${folder}/${crypto.randomUUID()}.${safeExt}`;
-
-  const { error } = await client.storage.from(bucket).upload(objectPath, file, {
-    contentType: file.type,
-    upsert: false,
+export async function loginAdmin(email: string, password: string): Promise<AdminUser> {
+  const data = await apiFetch<{ admin?: Record<string, unknown> }>('/api/admin-auth', {
+    method: 'POST',
+    body: JSON.stringify({
+      action: 'login',
+      email: email.trim().toLowerCase(),
+      password,
+    }),
   });
 
-  if (error) throw new Error(error.message);
-  return objectPath;
-}
-
-export async function listBucketAssets(
-  bucket: 'product-banners' | 'product-previews' | 'site-media'
-): Promise<StorageObjectItem[]> {
-  const client = requireClient();
-  const folders =
-    bucket === 'product-banners'
-      ? ['banners']
-      : bucket === 'product-previews'
-        ? ['images', 'videos']
-        : ['hero', 'sections', 'announcements', 'backgrounds', 'about'];
-
-  const results: StorageObjectItem[] = [];
-  for (const folder of folders) {
-    const { data } = await client.storage.from(bucket).list(folder, {
-      limit: 100,
-      sortBy: { column: 'created_at', order: 'desc' },
-    });
-    if (data) {
-      for (const item of data) {
-        if (item.name && !item.name.endsWith('/')) {
-          results.push({
-            bucket,
-            name: item.name,
-            fullPath: `${folder}/${item.name}`,
-            created_at: item.created_at ?? undefined,
-          });
-        }
-      }
-    }
+  const normalized = normalizeAdminUser(data.admin);
+  if (!normalized) {
+    throw new Error('Unable to establish administrator session.');
   }
-  return results;
+  return normalized;
 }
 
-export async function deleteStorageAsset(
-  bucket: 'product-banners' | 'product-previews' | 'site-media',
-  fullPath: string
-): Promise<void> {
-  const client = requireClient();
-  const { error } = await client.storage.from(bucket).remove([fullPath]);
-  if (error) throw new Error(error.message);
+export async function logoutAdmin(): Promise<void> {
+  await apiFetch('/api/admin-auth', { method: 'DELETE' });
+}
+
+// ---------------------------------------------------------------------------
+// OVERVIEW
+// ---------------------------------------------------------------------------
+export async function fetchAdminOverviewStats(): Promise<AdminOverviewStats> {
+  return apiFetch<AdminOverviewStats>('/api/admin-overview', { method: 'GET' });
+}
+
+// ---------------------------------------------------------------------------
+// PRODUCTS (TWIXTORS & PREMIUM RESOURCES)
+// ---------------------------------------------------------------------------
+export async function fetchAdminProducts(productType?: ProductType): Promise<Product[]> {
+  const qs = productType ? `?type=${encodeURIComponent(productType)}` : '';
+  const data = await apiFetch<{ products?: Product[] }>(`/api/admin-products${qs}`, {
+    method: 'GET',
+  });
+  return Array.isArray(data.products) ? data.products : [];
 }
 
 export interface SaveProductPayload {
@@ -168,9 +137,7 @@ export interface SaveProductPayload {
   media_items: { media_type: 'image' | 'video'; storage_path: string; sort_order: number }[];
 }
 
-export async function saveProduct(payload: SaveProductPayload, userId: string): Promise<Product> {
-  const client = requireClient();
-
+export async function saveProduct(payload: SaveProductPayload, _userId?: string): Promise<Product> {
   if (!payload.title.trim()) throw new Error('Title is required.');
   if (!payload.category) throw new Error('Category is required.');
   if (payload.product_type === 'FREE' && payload.price_inr !== 0) {
@@ -188,98 +155,50 @@ export async function saveProduct(payload: SaveProductPayload, userId: string): 
   if (payload.external_download_url.trim() && !isValidHttpsUrl(payload.external_download_url)) {
     throw new Error('External download URL must use HTTPS.');
   }
-
-  const recordData = {
-    title: payload.title.trim(),
-    slug: payload.slug.trim(),
-    description: payload.description.trim(),
-    category: payload.category,
-    product_type: payload.product_type,
-    price_inr: payload.product_type === 'FREE' ? 0 : Math.round(payload.price_inr),
-    banner_path: payload.banner_path || '',
-    external_download_url:
-      payload.product_type === 'FREE' ? payload.external_download_url.trim() : null,
-    is_published: payload.is_published,
-  };
-
-  let saved: Product;
-  if (payload.id) {
-    const { data, error } = await client
-      .from('products')
-      .update(recordData)
-      .eq('id', payload.id)
-      .select()
-      .single();
-    if (error || !data) throw new Error(error?.message || 'Failed to update product.');
-    saved = data as Product;
-  } else {
-    const { data, error } = await client
-      .from('products')
-      .insert(recordData)
-      .select()
-      .single();
-    if (error || !data) throw new Error(error?.message || 'Failed to create product.');
-    saved = data as Product;
+  if (payload.banner_path.trim() && !isValidHttpsUrl(payload.banner_path)) {
+    throw new Error('Banner image URL must start with https://');
+  }
+  for (const m of payload.media_items) {
+    if (!isValidHttpsUrl(m.storage_path)) {
+      throw new Error('All preview image/video URLs must start with https://');
+    }
   }
 
-  await client.from('product_media').delete().eq('product_id', saved.id);
-  if (payload.media_items.length > 0) {
-    const { error: mediaErr } = await client.from('product_media').insert(
-      payload.media_items.map((m, idx) => ({
-        product_id: saved.id,
-        media_type: m.media_type,
-        storage_path: m.storage_path,
-        sort_order: idx,
-      }))
-    );
-    if (mediaErr) throw new Error(mediaErr.message);
-  }
-
-  await client.from('admin_audit_logs').insert({
-    admin_user_id: userId,
-    action: payload.id ? 'product.updated' : 'product.created',
-    target_type: 'product',
-    target_id: saved.id,
-    metadata: { title: saved.title, product_type: saved.product_type },
+  const data = await apiFetch<{ product: Product }>('/api/admin-products', {
+    method: payload.id ? 'PUT' : 'POST',
+    body: JSON.stringify(payload),
   });
-
-  return saved;
+  invalidatePublicCatalogCache();
+  return data.product;
 }
 
 export async function toggleProductPublish(productId: string, nextPublished: boolean): Promise<void> {
-  const client = requireClient();
-  const { error } = await client
-    .from('products')
-    .update({ is_published: nextPublished })
-    .eq('id', productId);
-  if (error) throw new Error(error.message);
+  await apiFetch('/api/admin-products', {
+    method: 'PUT',
+    body: JSON.stringify({
+      id: productId,
+      toggleOnly: true,
+      is_published: nextPublished,
+    }),
+  });
+  invalidatePublicCatalogCache();
 }
 
-export async function deleteProduct(productId: string, userId: string): Promise<void> {
-  const client = requireClient();
-  const { error } = await client.from('products').delete().eq('id', productId);
-  if (error) throw new Error(error.message);
-
-  await client.from('admin_audit_logs').insert({
-    admin_user_id: userId,
-    action: 'product.deleted',
-    target_type: 'product',
-    target_id: productId,
-    metadata: {},
+export async function deleteProduct(productId: string, _userId?: string): Promise<void> {
+  await apiFetch(`/api/admin-products?id=${encodeURIComponent(productId)}`, {
+    method: 'DELETE',
   });
+  invalidatePublicCatalogCache();
 }
 
 // ---------------------------------------------------------------------------
 // ANNOUNCEMENTS
 // ---------------------------------------------------------------------------
 export async function fetchAdminAnnouncements(): Promise<Announcement[]> {
-  const client = requireClient();
-  const { data, error } = await client
-    .from('announcements')
-    .select('*')
-    .order('created_at', { ascending: false });
-  if (error) throw new Error(error.message);
-  return (data || []) as Announcement[];
+  const data = await apiFetch<{ announcements?: Announcement[] }>('/api/admin-announcements', {
+    method: 'GET',
+  });
+  return Array.isArray(data.announcements) ? data.announcements : [];
 }
 
 export async function saveAnnouncement(
@@ -290,69 +209,41 @@ export async function saveAnnouncement(
     image_path: string;
     is_published: boolean;
   },
-  userId: string
+  _userId?: string
 ): Promise<Announcement> {
-  const client = requireClient();
   if (!payload.title.trim()) throw new Error('Announcement title is required.');
-
-  const body = {
-    title: payload.title.trim(),
-    description: payload.description.trim(),
-    image_path: payload.image_path || '',
-    is_published: payload.is_published,
-  };
-
-  let saved: Announcement;
-  if (payload.id) {
-    const { data, error } = await client
-      .from('announcements')
-      .update(body)
-      .eq('id', payload.id)
-      .select()
-      .single();
-    if (error || !data) throw new Error(error?.message || 'Failed to update announcement.');
-    saved = data as Announcement;
-  } else {
-    const { data, error } = await client.from('announcements').insert(body).select().single();
-    if (error || !data) throw new Error(error?.message || 'Failed to create announcement.');
-    saved = data as Announcement;
+  if (payload.image_path.trim() && !isValidHttpsUrl(payload.image_path)) {
+    throw new Error('Announcement image URL must start with https://');
   }
 
-  await client.from('admin_audit_logs').insert({
-    admin_user_id: userId,
-    action: payload.id ? 'announcement.updated' : 'announcement.created',
-    target_type: 'announcement',
-    target_id: saved.id,
-    metadata: { title: saved.title },
+  const data = await apiFetch<{ announcement: Announcement }>('/api/admin-announcements', {
+    method: payload.id ? 'PUT' : 'POST',
+    body: JSON.stringify(payload),
   });
-
-  return saved;
+  invalidatePublicCatalogCache();
+  return data.announcement;
 }
 
 export async function toggleAnnouncementPublish(
   id: string,
   nextPublished: boolean
 ): Promise<void> {
-  const client = requireClient();
-  const { error } = await client
-    .from('announcements')
-    .update({ is_published: nextPublished })
-    .eq('id', id);
-  if (error) throw new Error(error.message);
+  await apiFetch('/api/admin-announcements', {
+    method: 'PUT',
+    body: JSON.stringify({
+      id,
+      toggleOnly: true,
+      is_published: nextPublished,
+    }),
+  });
+  invalidatePublicCatalogCache();
 }
 
-export async function deleteAnnouncement(id: string, userId: string): Promise<void> {
-  const client = requireClient();
-  const { error } = await client.from('announcements').delete().eq('id', id);
-  if (error) throw new Error(error.message);
-
-  await client.from('admin_audit_logs').insert({
-    admin_user_id: userId,
-    action: 'announcement.deleted',
-    target_type: 'announcement',
-    target_id: id,
-    metadata: {},
+export async function deleteAnnouncement(id: string, _userId?: string): Promise<void> {
+  await apiFetch(`/api/admin-announcements?id=${encodeURIComponent(id)}`, {
+    method: 'DELETE',
   });
+  invalidatePublicCatalogCache();
 }
 
 // ---------------------------------------------------------------------------
@@ -360,33 +251,21 @@ export async function deleteAnnouncement(id: string, userId: string): Promise<vo
 // ---------------------------------------------------------------------------
 export async function upsertSiteContentEntries(
   entries: { content_key: string; content_value: string; content_type?: ContentType }[],
-  userId: string
+  _userId?: string
 ): Promise<void> {
-  const client = requireClient();
-  const rows = entries.map((e) => ({
-    content_key: e.content_key,
-    content_value: e.content_value,
-    content_type: e.content_type || 'text',
-    updated_by: userId,
-  }));
-
-  const { error } = await client
-    .from('site_content')
-    .upsert(rows, { onConflict: 'content_key' });
-  if (error) throw new Error(error.message);
-
-  await client.from('admin_audit_logs').insert({
-    admin_user_id: userId,
-    action: 'site_content.updated',
-    target_type: 'site_content',
-    target_id: 'batch',
-    metadata: { keys: entries.map((e) => e.content_key) },
+  await apiFetch('/api/admin-cms', {
+    method: 'PUT',
+    body: JSON.stringify({
+      kind: 'content',
+      entries,
+    }),
   });
+  invalidatePublicCatalogCache();
 }
 
 export async function saveSiteContentMap(
   updates: SiteContentMap,
-  userId: string,
+  userId?: string,
   typeMap: Record<string, ContentType> = {}
 ): Promise<void> {
   const entries = Object.entries(updates).map(([content_key, content_value]) => ({
@@ -398,16 +277,46 @@ export async function saveSiteContentMap(
 }
 
 export async function updateSiteSettings(settings: SiteSettingsMap): Promise<void> {
-  const client = requireClient();
-  const entries = Object.entries(settings).map(([setting_key, setting_value]) => ({
-    setting_key,
-    setting_value: setting_value.trim(),
-  }));
+  await apiFetch('/api/admin-cms', {
+    method: 'PUT',
+    body: JSON.stringify({
+      kind: 'settings',
+      settings,
+    }),
+  });
+  invalidatePublicCatalogCache();
+}
 
-  const { error } = await client
-    .from('site_settings')
-    .upsert(entries, { onConflict: 'setting_key' });
-  if (error) throw new Error(error.message);
+// ---------------------------------------------------------------------------
+// HTTPS MEDIA LIBRARY
+// ---------------------------------------------------------------------------
+export async function fetchAdminMediaLibrary(): Promise<MediaLibraryItem[]> {
+  const data = await apiFetch<{ items?: MediaLibraryItem[] }>('/api/admin-media', {
+    method: 'GET',
+  });
+  return Array.isArray(data.items) ? data.items : [];
+}
+
+export async function addMediaLibraryItem(payload: {
+  label?: string;
+  url: string;
+  media_type: 'image' | 'video';
+  folder: string;
+}): Promise<MediaLibraryItem> {
+  if (!isValidHttpsUrl(payload.url)) {
+    throw new Error('Media URL must start with https://');
+  }
+  const data = await apiFetch<{ item: MediaLibraryItem }>('/api/admin-media', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return data.item;
+}
+
+export async function deleteMediaLibraryItem(id: string): Promise<void> {
+  await apiFetch(`/api/admin-media?id=${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -417,16 +326,13 @@ export async function fetchAdminTeam(): Promise<{
   admins: AdminUser[];
   invitations: AdminInvitation[];
 }> {
-  const client = requireClient();
-  const [adminsRes, invitesRes] = await Promise.all([
-    client.from('admins').select('*').order('created_at', { ascending: true }),
-    client.from('admin_invitations').select('*').order('created_at', { ascending: false }),
-  ]);
-  if (adminsRes.error) throw new Error(adminsRes.error.message);
-
+  const data = await apiFetch<{ admins?: AdminUser[]; invitations?: AdminInvitation[] }>(
+    '/api/admin-team',
+    { method: 'GET' }
+  );
   return {
-    admins: (adminsRes.data || []) as AdminUser[],
-    invitations: (invitesRes.data || []) as AdminInvitation[],
+    admins: Array.isArray(data.admins) ? data.admins : [],
+    invitations: Array.isArray(data.invitations) ? data.invitations : [],
   };
 }
 
@@ -434,13 +340,10 @@ export async function createAdminInvite(email: string): Promise<{
   invitation: AdminInvitation;
   invite_token: string;
 }> {
-  const client = requireClient();
-  const { data, error } = await client.functions.invoke('invite-admin', {
-    body: { mode: 'create', email: email.trim().toLowerCase() },
+  return apiFetch<{ invitation: AdminInvitation; invite_token: string }>('/api/admin-team', {
+    method: 'POST',
+    body: JSON.stringify({ email: email.trim().toLowerCase() }),
   });
-  if (error) throw new Error(error.message);
-  if (data?.error) throw new Error(data.error);
-  return data;
 }
 
 export async function acceptAdminInvite(params: {
@@ -448,27 +351,26 @@ export async function acceptAdminInvite(params: {
   email: string;
   password: string;
 }): Promise<void> {
-  const client = requireClient();
-  const { data, error } = await client.functions.invoke('invite-admin', {
-    body: {
-      mode: 'accept',
+  await apiFetch('/api/admin-auth', {
+    method: 'POST',
+    body: JSON.stringify({
+      action: 'accept-invite',
       token: params.token.trim(),
       email: params.email.trim().toLowerCase(),
       password: params.password,
-    },
+    }),
   });
-  if (error) throw new Error(error.message);
-  if (data?.error) throw new Error(data.error);
 }
 
 export async function updateAdminRole(adminId: string, role: AdminRole): Promise<void> {
-  const client = requireClient();
-  const { error } = await client.from('admins').update({ role }).eq('id', adminId);
-  if (error) throw new Error(error.message);
+  await apiFetch('/api/admin-team', {
+    method: 'PUT',
+    body: JSON.stringify({ id: adminId, role }),
+  });
 }
 
 export async function removeAdminMember(adminId: string): Promise<void> {
-  const client = requireClient();
-  const { error } = await client.from('admins').delete().eq('id', adminId);
-  if (error) throw new Error(error.message);
+  await apiFetch(`/api/admin-team?id=${encodeURIComponent(adminId)}`, {
+    method: 'DELETE',
+  });
 }

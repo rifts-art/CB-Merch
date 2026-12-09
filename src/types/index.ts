@@ -109,9 +109,12 @@ export interface AdminOverviewStats {
   totalAdmins: number;
 }
 
-export interface StorageObjectItem {
-  bucket: 'product-banners' | 'product-previews' | 'site-media';
-  name: string;
-  fullPath: string;
-  created_at?: string;
+export interface MediaLibraryItem {
+  id: string;
+  label: string;
+  url: string;
+  media_type: 'image' | 'video';
+  folder: string;
+  created_at: string;
 }
+

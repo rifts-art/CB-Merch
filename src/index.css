@@ -35,13 +35,60 @@
 
 /* Subtle halftone dot matrix texture */
 .bg-halftone {
-  background-image: radial-gradient(rgba(232, 221, 206, 0.08) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(232, 221, 206, 0.09) 1px, transparent 1px);
   background-size: 16px 16px;
 }
 
-/* Subtle fine film grain overlay (non-blocking pointer events) */
-.bg-grain {
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.035'/%3E%3C/svg%3E");
+/* Dense micro-halftone texture for panels and card backdrops */
+.bg-halftone-dense {
+  background-image: radial-gradient(rgba(232, 221, 206, 0.07) 1px, transparent 1px);
+  background-size: 10px 10px;
+}
+
+/* Atmospheric espresso-to-obsidian radial texture mesh */
+.bg-texture-mesh {
+  background-image:
+    radial-gradient(ellipse 80% 55% at 50% 0%, rgba(121, 91, 69, 0.16) 0%, transparent 72%),
+    radial-gradient(circle at 88% 18%, rgba(41, 35, 31, 0.55) 0%, transparent 48%),
+    radial-gradient(circle at 12% 82%, rgba(41, 35, 31, 0.42) 0%, transparent 52%);
+}
+
+/* Subtle editorial architectural hairline grid texture */
+.bg-texture-grid {
+  background-image:
+    linear-gradient(to right, rgba(232, 221, 206, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(232, 221, 206, 0.035) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Tactile dark card & panel surface texture */
+.bg-texture-surface {
+  background-color: #161311;
+  background-image:
+    linear-gradient(165deg, rgba(41, 35, 31, 0.42) 0%, rgba(17, 17, 17, 0.92) 100%),
+    radial-gradient(rgba(232, 221, 206, 0.04) 1px, transparent 1px);
+  background-size: 100% 100%, 14px 14px;
+}
+
+/* Fine film grain overlay (non-blocking pointer events) */
+.bg-grain,
+.overlay-film-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.06'/%3E%3C/svg%3E");
+}
+
+/* Soft edge vignette overlay framing the dark studio canvas */
+.overlay-vignette {
+  background: radial-gradient(ellipse at 50% 45%, transparent 56%, rgba(8, 7, 6, 0.58) 100%);
+}
+
+/* Measured contrast scrim overlay for photography and preview thumbnails */
+.overlay-media-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(17, 17, 17, 0.14) 0%,
+    rgba(17, 17, 17, 0.28) 52%,
+    rgba(17, 17, 17, 0.86) 100%
+  );
 }
 
 /* Restraint liquid-glass surface */

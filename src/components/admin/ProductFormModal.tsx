@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Trash2, Upload, X } from 'lucide-react';
+import { Plus, Trash2, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
-import { saveProduct, uploadStorageAsset } from '../../services/adminService';
-import { getPublicStorageUrl } from '../../services/supabase';
+import { saveProduct } from '../../services/adminService';
+import { resolveMediaUrl } from '../../services/media';
 import { generateSlug, isValidHttpsUrl } from '../../utils/formatters';
 import {
   PREMIUM_CATEGORIES,
@@ -48,14 +48,17 @@ export function ProductFormModal({
   const [bannerPath, setBannerPath] = useState('');
   const [externalUrl, setExternalUrl] = useState('');
   const [mediaItems, setMediaItems] = useState<MediaDraft[]>([]);
+  const [draftMediaType, setDraftMediaType] = useState<'image' | 'video'>('image');
+  const [draftMediaUrl, setDraftMediaUrl] = useState('');
   const [isPublished, setIsPublished] = useState(true);
-  const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setErrorMsg(null);
+    setDraftMediaUrl('');
+    setDraftMediaType('image');
     if (editingProduct) {
       setTitle(editingProduct.title);
       setSlug(editingProduct.slug);
@@ -92,49 +95,16 @@ export function ProductFormModal({
 
   const availableCategories = productType === 'FREE' ? TWIXTOR_CATEGORIES : PREMIUM_CATEGORIES;
 
-  const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    setErrorMsg(null);
-    try {
-      const path = await uploadStorageAsset('product-banners', file, 'banners');
-      setBannerPath(path);
-      showToast('Banner uploaded.', 'success');
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Banner upload failed.');
-    } finally {
-      setUploading(false);
-      e.target.value = '';
+  const handleAddPreviewUrl = () => {
+    const trimmed = draftMediaUrl.trim();
+    if (!trimmed) return;
+    if (!isValidHttpsUrl(trimmed)) {
+      setErrorMsg('Preview media URL must start with https://');
+      return;
     }
-  };
-
-  const handlePreviewUpload = async (
-    e: React.ChangeEvent<HTMLInputElement>,
-    kind: 'image' | 'video'
-  ) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-    setUploading(true);
     setErrorMsg(null);
-    try {
-      const uploaded: MediaDraft[] = [];
-      for (const file of files) {
-        const path = await uploadStorageAsset(
-          'product-previews',
-          file,
-          kind === 'video' ? 'videos' : 'images'
-        );
-        uploaded.push({ media_type: kind, storage_path: path });
-      }
-      setMediaItems((prev) => [...prev, ...uploaded]);
-      showToast(`${uploaded.length} preview file(s) uploaded.`, 'success');
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Preview upload failed.');
-    } finally {
-      setUploading(false);
-      e.target.value = '';
-    }
+    setMediaItems((prev) => [...prev, { media_type: draftMediaType, storage_path: trimmed }]);
+    setDraftMediaUrl('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -159,6 +129,10 @@ export function ProductFormModal({
       setErrorMsg('External download link must start with https://');
       return;
     }
+    if (bannerPath.trim() && !isValidHttpsUrl(bannerPath.trim())) {
+      setErrorMsg('Banner image URL must start with https://');
+      return;
+    }
     if (productType === 'PREMIUM' && (!Number.isFinite(parsedPrice) || parsedPrice <= 0)) {
       setErrorMsg('Premium resources must have a positive INR price.');
       return;
@@ -175,8 +149,8 @@ export function ProductFormModal({
           category,
           product_type: productType,
           price_inr: parsedPrice,
-          banner_path: bannerPath,
-          external_download_url: productType === 'FREE' ? externalUrl : '',
+          banner_path: bannerPath.trim(),
+          external_download_url: productType === 'FREE' ? externalUrl.trim() : '',
           is_published: isPublished,
           media_items: mediaItems.map((m, idx) => ({ ...m, sort_order: idx })),
         },
@@ -191,6 +165,8 @@ export function ProductFormModal({
       setSaving(false);
     }
   };
+
+  const bannerPreviewUrl = isValidHttpsUrl(bannerPath) ? resolveMediaUrl(bannerPath) : '';
 
   return (
     <div
@@ -342,36 +318,35 @@ export function ProductFormModal({
             </div>
           )}
 
-          {/* Banner Upload */}
+          {/* Banner Image URL */}
           <div>
-            <label className="block text-xs font-medium text-[#E8DDCE] mb-1.5">
-              Banner Image (JPG, PNG, WebP · max 10 MB)
+            <label htmlFor="prod-banner-url" className="block text-xs font-medium text-[#E8DDCE] mb-1.5">
+              Banner Image HTTPS URL (Optional)
             </label>
-            <div className="flex flex-wrap items-center gap-4">
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#795B45]/50 bg-[#29231F]/60 px-4 py-2.5 text-xs font-medium text-[#E8DDCE] hover:bg-[#795B45] hover:text-white transition-colors min-h-[40px]">
-                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                {bannerPath ? 'Replace Banner' : 'Upload Banner'}
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={handleBannerUpload}
-                  disabled={uploading}
-                  className="sr-only"
-                />
-              </label>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              <input
+                id="prod-banner-url"
+                type="url"
+                value={bannerPath}
+                onChange={(e) => setBannerPath(e.target.value)}
+                placeholder="https://example.com/banner.jpg"
+                className="flex-1 rounded-lg border border-[#29231F] bg-[#111111] px-3.5 py-2.5 font-mono text-xs text-white focus:border-[#795B45] focus:outline-none min-h-[44px]"
+              />
               {bannerPath && (
-                <div className="flex items-center gap-2">
-                  <img
-                    src={getPublicStorageUrl('product-banners', bannerPath)}
-                    alt="Banner preview"
-                    className="h-10 w-14 rounded object-cover border border-[#29231F]"
-                  />
+                <div className="flex items-center gap-2 shrink-0">
+                  {bannerPreviewUrl && (
+                    <img
+                      src={bannerPreviewUrl}
+                      alt="Banner preview"
+                      className="h-10 w-16 rounded object-cover border border-[#29231F]"
+                    />
+                  )}
                   <button
                     type="button"
                     onClick={() => setBannerPath('')}
                     className="text-xs text-red-400 hover:text-red-300"
                   >
-                    Remove
+                    Clear
                   </button>
                 </div>
               )}
@@ -380,31 +355,42 @@ export function ProductFormModal({
 
           {/* Image & Video Previews */}
           <div className="rounded-xl border border-[#29231F] bg-[#111111] p-4 space-y-3">
-            <div className="text-xs font-medium text-white">Image & Video Previews (Optional)</div>
-            <div className="flex flex-wrap gap-3">
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#29231F] bg-[#181513] px-3.5 py-2 text-xs text-[#E8DDCE] hover:border-[#795B45] min-h-[38px]">
-                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                Add Image Previews
-                <input
-                  type="file"
-                  multiple
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={(e) => handlePreviewUpload(e, 'image')}
-                  disabled={uploading}
-                  className="sr-only"
-                />
-              </label>
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#29231F] bg-[#181513] px-3.5 py-2 text-xs text-[#E8DDCE] hover:border-[#795B45] min-h-[38px]">
-                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                Add Video Preview (MP4/WebM ≤ 50 MB)
-                <input
-                  type="file"
-                  accept="video/mp4,video/webm"
-                  onChange={(e) => handlePreviewUpload(e, 'video')}
-                  disabled={uploading}
-                  className="sr-only"
-                />
-              </label>
+            <div className="text-xs font-medium text-white">Image & Video Previews (HTTPS URLs)</div>
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <select
+                aria-label="Preview media type"
+                value={draftMediaType}
+                onChange={(e) => setDraftMediaType(e.target.value as 'image' | 'video')}
+                className="rounded-lg border border-[#29231F] bg-[#181513] px-3 py-2 text-xs text-white focus:border-[#795B45] focus:outline-none min-h-[40px]"
+              >
+                <option value="image">Image</option>
+                <option value="video">Video (MP4/WebM)</option>
+              </select>
+              <input
+                type="url"
+                value={draftMediaUrl}
+                onChange={(e) => setDraftMediaUrl(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddPreviewUrl();
+                  }
+                }}
+                placeholder={
+                  draftMediaType === 'video'
+                    ? 'https://example.com/preview.mp4'
+                    : 'https://example.com/preview.webp'
+                }
+                className="flex-1 rounded-lg border border-[#29231F] bg-[#181513] px-3 py-2 font-mono text-xs text-white focus:border-[#795B45] focus:outline-none min-h-[40px]"
+              />
+              <button
+                type="button"
+                onClick={handleAddPreviewUrl}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#795B45]/50 bg-[#29231F]/60 px-3.5 py-2 text-xs font-medium text-[#E8DDCE] hover:bg-[#795B45] hover:text-white transition-colors min-h-[40px] shrink-0"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Add URL
+              </button>
             </div>
 
             {mediaItems.length > 0 && (
@@ -414,8 +400,8 @@ export function ProductFormModal({
                     key={`${m.storage_path}-${idx}`}
                     className="flex items-center justify-between gap-2 rounded-lg bg-[#181513] px-3 py-1.5 text-xs"
                   >
-                    <span className="truncate text-[#E8DDCE]/80">
-                      <strong className="uppercase text-white mr-2">{m.media_type}</strong>
+                    <span className="truncate font-mono text-[11px] text-[#E8DDCE]/80">
+                      <strong className="font-sans uppercase text-white mr-2">{m.media_type}</strong>
                       {m.storage_path}
                     </span>
                     <button
@@ -423,7 +409,7 @@ export function ProductFormModal({
                       onClick={() =>
                         setMediaItems((prev) => prev.filter((_, itemIdx) => itemIdx !== idx))
                       }
-                      className="text-red-400 hover:text-red-300 p-1"
+                      className="text-red-400 hover:text-red-300 p-1 shrink-0"
                       aria-label="Remove media item"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -454,10 +440,10 @@ export function ProductFormModal({
             </button>
             <button
               type="submit"
-              disabled={saving || uploading}
+              disabled={saving}
               className="rounded-lg bg-[#795B45] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#8C6B52] disabled:opacity-50 min-h-[44px]"
             >
-              {uploading ? 'Uploading...' : saving ? 'Saving...' : editingProduct ? 'Save Changes' : 'Save Resource'}
+              {saving ? 'Saving...' : editingProduct ? 'Save Changes' : 'Save Resource'}
             </button>
           </div>
         </form>

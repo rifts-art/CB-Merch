@@ -4,10 +4,12 @@ import { AuthProvider } from './contexts/AuthContext';
 import { SiteProvider } from './contexts/SiteContext';
 import { ToastProvider } from './contexts/ToastContext';
 import { LoadingScreen } from './components/ui/LoadingScreen';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 
 const Home = lazy(() => import('./pages/Home'));
 const Twixtors = lazy(() => import('./pages/Twixtors'));
 const Premium = lazy(() => import('./pages/Premium'));
+const SearchPage = lazy(() => import('./pages/Search'));
 const ProductDetails = lazy(() => import('./pages/ProductDetails'));
 const Contact = lazy(() => import('./pages/Contact'));
 
@@ -36,14 +38,16 @@ export default function App() {
       <AuthProvider>
         <SiteProvider>
           <LoadingScreen />
-          <BrowserRouter>
-            <Suspense fallback={<RouteFallback />}>
-              <Routes>
-                <Route path="/" element={<Home />} />
-                <Route path="/twixtors" element={<Twixtors />} />
-                <Route path="/premium" element={<Premium />} />
-                <Route path="/product/:slug" element={<ProductDetails />} />
-                <Route path="/contact" element={<Contact />} />
+          <ErrorBoundary>
+            <BrowserRouter>
+              <Suspense fallback={<RouteFallback />}>
+                <Routes>
+                  <Route path="/" element={<Home />} />
+                  <Route path="/twixtors" element={<Twixtors />} />
+                  <Route path="/premium" element={<Premium />} />
+                  <Route path="/search" element={<SearchPage />} />
+                  <Route path="/product/:slug" element={<ProductDetails />} />
+                  <Route path="/contact" element={<Contact />} />
 
                 {/* Protected Admin Console (no public registration, no order routes) */}
                 <Route path="/admin/login" element={<AdminLogin />} />
@@ -61,6 +65,7 @@ export default function App() {
               </Routes>
             </Suspense>
           </BrowserRouter>
+          </ErrorBoundary>
         </SiteProvider>
       </AuthProvider>
     </ToastProvider>

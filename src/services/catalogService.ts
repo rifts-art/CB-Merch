@@ -1,4 +1,3 @@
-import { isSupabaseConfigured, supabase } from './supabase';
 import type {
   Announcement,
   Product,
@@ -20,6 +19,14 @@ export interface ProductListResult {
   items: Product[];
   total: number;
   configured: boolean;
+}
+
+interface PublicCatalogPayload {
+  configured: boolean;
+  products: Product[];
+  announcements: Announcement[];
+  content: SiteContentMap;
+  settings: SiteSettingsMap;
 }
 
 export const DEFAULT_SITE_CONTENT: SiteContentMap = {
@@ -87,77 +94,121 @@ export const DEFAULT_SITE_SETTINGS: SiteSettingsMap = {
     'Resources are currently being updated by our administrators. Please check back shortly.',
 };
 
-function maskPremiumDownloadUrl(product: Product): Product {
-  if (product.product_type === 'PREMIUM') {
-    return { ...product, external_download_url: null };
+const CATALOG_CACHE_TTL_MS = 10_000;
+let cachedCatalog: { data: PublicCatalogPayload; fetchedAt: number } | null = null;
+let pendingCatalogRequest: Promise<PublicCatalogPayload> | null = null;
+
+export function invalidatePublicCatalogCache(): void {
+  cachedCatalog = null;
+  pendingCatalogRequest = null;
+}
+
+async function fetchPublicCatalogSnapshot(): Promise<PublicCatalogPayload> {
+  if (cachedCatalog && Date.now() - cachedCatalog.fetchedAt < CATALOG_CACHE_TTL_MS) {
+    return cachedCatalog.data;
   }
-  return product;
+
+  if (pendingCatalogRequest) {
+    return pendingCatalogRequest;
+  }
+
+  pendingCatalogRequest = (async () => {
+    try {
+      const res = await fetch('/api/public-catalog', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+
+      if (!res.ok) {
+        throw new Error('Resources could not be loaded right now.');
+      }
+
+      const raw = (await res.json()) as Partial<PublicCatalogPayload>;
+      const snapshot: PublicCatalogPayload = {
+        configured: Boolean(raw.configured),
+        products: Array.isArray(raw.products) ? raw.products : [],
+        announcements: Array.isArray(raw.announcements) ? raw.announcements : [],
+        content: { ...DEFAULT_SITE_CONTENT, ...(raw.content || {}) },
+        settings: { ...DEFAULT_SITE_SETTINGS, ...(raw.settings || {}) },
+      };
+
+      cachedCatalog = { data: snapshot, fetchedAt: Date.now() };
+      return snapshot;
+    } finally {
+      pendingCatalogRequest = null;
+    }
+  })();
+
+  return pendingCatalogRequest;
+}
+
+function maskPremiumDownloadUrl(product: Product): Product {
+  const sortedMedia = Array.isArray(product.product_media)
+    ? [...product.product_media].sort((a, b) => a.sort_order - b.sort_order)
+    : [];
+  if (product.product_type === 'PREMIUM') {
+    return { ...product, external_download_url: null, product_media: sortedMedia };
+  }
+  return { ...product, product_media: sortedMedia };
 }
 
 export async function fetchPublishedProducts(
   options: ProductQueryOptions = {}
 ): Promise<ProductListResult> {
-  if (!isSupabaseConfigured || !supabase) {
+  const snapshot = await fetchPublicCatalogSnapshot();
+  if (!snapshot.configured) {
     return { items: [], total: 0, configured: false };
   }
 
-  const page = Math.max(options.page ?? 1, 1);
-  const pageSize = Math.min(Math.max(options.pageSize ?? 12, 1), 48);
-  const from = (page - 1) * pageSize;
-  const to = from + pageSize - 1;
-
-  let query = supabase
-    .from('products')
-    .select(
-      'id, title, slug, description, category, product_type, price_inr, banner_path, external_download_url, is_published, created_at, updated_at, product_media(id, product_id, media_type, storage_path, sort_order)',
-      { count: 'exact' }
-    )
-    .eq('is_published', true);
+  let filtered = snapshot.products
+    .filter((p) => p.is_published)
+    .map(maskPremiumDownloadUrl);
 
   if (options.productType) {
-    query = query.eq('product_type', options.productType);
+    filtered = filtered.filter((p) => p.product_type === options.productType);
   }
   if (options.category && options.category !== 'All') {
-    query = query.eq('category', options.category);
+    filtered = filtered.filter((p) => p.category === options.category);
   }
   if (options.search && options.search.trim().length > 0) {
-    const term = options.search.trim().replace(/[%_]/g, '');
-    query = query.or(`title.ilike.%${term}%,description.ilike.%${term}%`);
+    const tokens = options.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    filtered = filtered.filter((p) => {
+      const haystack = `${p.title} ${p.description || ''} ${p.category} ${p.slug}`.toLowerCase();
+      return tokens.every((token) => haystack.includes(token));
+    });
   }
 
   switch (options.sort) {
     case 'oldest':
-      query = query.order('created_at', { ascending: true });
+      filtered.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
       break;
     case 'price_asc':
-      query = query.order('price_inr', { ascending: true }).order('created_at', { ascending: false });
+      filtered.sort(
+        (a, b) =>
+          a.price_inr - b.price_inr ||
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
       break;
     case 'price_desc':
-      query = query.order('price_inr', { ascending: false }).order('created_at', { ascending: false });
+      filtered.sort(
+        (a, b) =>
+          b.price_inr - a.price_inr ||
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
       break;
     case 'latest':
     default:
-      query = query.order('created_at', { ascending: false });
+      filtered.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
       break;
   }
 
-  const { data, error, count } = await query.range(from, to);
-  if (error) {
-    throw new Error('Resources could not be loaded right now.');
-  }
-
-  const items = (data || []).map((row) =>
-    maskPremiumDownloadUrl({
-      ...(row as Product),
-      product_media: Array.isArray(row.product_media)
-        ? [...row.product_media].sort((a, b) => a.sort_order - b.sort_order)
-        : [],
-    })
-  );
+  const page = Math.max(options.page ?? 1, 1);
+  const pageSize = Math.min(Math.max(options.pageSize ?? 12, 1), 48);
+  const start = (page - 1) * pageSize;
 
   return {
-    items,
-    total: count ?? items.length,
+    items: filtered.slice(start, start + pageSize),
+    total: filtered.length,
     configured: true,
   };
 }
@@ -165,59 +216,33 @@ export async function fetchPublishedProducts(
 export async function fetchProductBySlug(
   slug: string
 ): Promise<{ product: Product | null; configured: boolean }> {
-  if (!isSupabaseConfigured || !supabase) {
+  const snapshot = await fetchPublicCatalogSnapshot();
+  if (!snapshot.configured) {
     return { product: null, configured: false };
   }
 
-  const { data, error } = await supabase
-    .from('products')
-    .select(
-      'id, title, slug, description, category, product_type, price_inr, banner_path, external_download_url, is_published, created_at, updated_at, product_media(id, product_id, media_type, storage_path, sort_order)'
-    )
-    .eq('slug', slug)
-    .eq('is_published', true)
-    .maybeSingle();
-
-  if (error) {
-    throw new Error('Unable to load this resource right now.');
-  }
-
-  if (!data) {
+  const found = snapshot.products.find((p) => p.is_published && p.slug === slug);
+  if (!found) {
     return { product: null, configured: true };
   }
 
-  const product = maskPremiumDownloadUrl({
-    ...(data as Product),
-    product_media: Array.isArray(data.product_media)
-      ? [...data.product_media].sort((a, b) => a.sort_order - b.sort_order)
-      : [],
-  });
-
-  return { product, configured: true };
+  return { product: maskPremiumDownloadUrl(found), configured: true };
 }
 
 export async function fetchPublishedAnnouncements(): Promise<{
   items: Announcement[];
   configured: boolean;
 }> {
-  if (!isSupabaseConfigured || !supabase) {
+  const snapshot = await fetchPublicCatalogSnapshot();
+  if (!snapshot.configured) {
     return { items: [], configured: false };
   }
 
-  const { data, error } = await supabase
-    .from('announcements')
-    .select('id, title, description, image_path, is_published, created_at, updated_at')
-    .eq('is_published', true)
-    .order('created_at', { ascending: false });
+  const items = [...snapshot.announcements]
+    .filter((a) => a.is_published)
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
-  if (error) {
-    return { items: [], configured: true };
-  }
-
-  return {
-    items: (data || []) as Announcement[],
-    configured: true,
-  };
+  return { items, configured: true };
 }
 
 export async function fetchPublicSiteConfig(): Promise<{
@@ -225,32 +250,18 @@ export async function fetchPublicSiteConfig(): Promise<{
   settings: SiteSettingsMap;
   configured: boolean;
 }> {
-  if (!isSupabaseConfigured || !supabase) {
+  try {
+    const snapshot = await fetchPublicCatalogSnapshot();
+    return {
+      content: snapshot.content,
+      settings: snapshot.settings,
+      configured: snapshot.configured,
+    };
+  } catch {
     return {
       content: { ...DEFAULT_SITE_CONTENT },
       settings: { ...DEFAULT_SITE_SETTINGS },
       configured: false,
     };
   }
-
-  const [contentRes, settingsRes] = await Promise.all([
-    supabase.from('site_content').select('content_key, content_value'),
-    supabase.from('site_settings').select('setting_key, setting_value'),
-  ]);
-
-  const content: SiteContentMap = { ...DEFAULT_SITE_CONTENT };
-  if (contentRes.data) {
-    for (const row of contentRes.data) {
-      content[row.content_key] = row.content_value;
-    }
-  }
-
-  const settings: SiteSettingsMap = { ...DEFAULT_SITE_SETTINGS };
-  if (settingsRes.data) {
-    for (const row of settingsRes.data) {
-      settings[row.setting_key] = row.setting_value;
-    }
-  }
-
-  return { content, settings, configured: true };
 }

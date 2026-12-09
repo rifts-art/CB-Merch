@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Edit3, Eye, EyeOff, Plus, Trash2, Upload, X } from 'lucide-react';
+import { Edit3, Eye, EyeOff, Plus, Trash2, X } from 'lucide-react';
 import { AdminLayout } from '../components/admin/AdminLayout';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { FallbackImage } from '../components/ui/FallbackImage';
@@ -11,10 +11,9 @@ import {
   fetchAdminAnnouncements,
   saveAnnouncement,
   toggleAnnouncementPublish,
-  uploadStorageAsset,
 } from '../services/adminService';
-import { getPublicStorageUrl } from '../services/supabase';
-import { formatDate } from '../utils/formatters';
+import { getPublicStorageUrl, resolveMediaUrl } from '../services/media';
+import { formatDate, isValidHttpsUrl } from '../utils/formatters';
 import type { Announcement } from '../types';
 
 export default function AnnouncementManagement() {
@@ -31,7 +30,6 @@ export default function AnnouncementManagement() {
   const [description, setDescription] = useState('');
   const [imagePath, setImagePath] = useState('');
   const [isPublished, setIsPublished] = useState(true);
-  const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const loadAnnouncements = async () => {
@@ -66,25 +64,14 @@ export default function AnnouncementManagement() {
     setModalOpen(true);
   };
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    try {
-      const path = await uploadStorageAsset('site-media', file, 'announcements');
-      setImagePath(path);
-      showToast('Announcement image uploaded.', 'success');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Image upload failed.', 'error');
-    } finally {
-      setUploading(false);
-      e.target.value = '';
-    }
-  };
-
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    if (imagePath.trim() && !isValidHttpsUrl(imagePath.trim())) {
+      showToast('Announcement image URL must start with https://', 'error');
+      return;
+    }
+
     setSaving(true);
     try {
       await saveAnnouncement(
@@ -92,7 +79,7 @@ export default function AnnouncementManagement() {
           id: editing?.id,
           title,
           description,
-          image_path: imagePath,
+          image_path: imagePath.trim(),
           is_published: isPublished,
         },
         user.id
@@ -130,6 +117,8 @@ export default function AnnouncementManagement() {
       showToast(err instanceof Error ? err.message : 'Delete failed.', 'error');
     }
   };
+
+  const previewUrl = isValidHttpsUrl(imagePath) ? resolveMediaUrl(imagePath) : '';
 
   return (
     <AdminLayout title="Manage Announcements" breadcrumb="Admin / Announcements">
@@ -288,33 +277,31 @@ export default function AnnouncementManagement() {
 
               <div>
                 <label className="block text-xs font-medium text-[#E8DDCE] mb-1.5">
-                  Announcement Image (Optional)
+                  Announcement Image HTTPS URL (Optional)
                 </label>
-                <div className="flex flex-wrap items-center gap-3">
-                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#795B45]/50 bg-[#29231F]/60 px-4 py-2 text-xs font-medium text-[#E8DDCE] hover:bg-[#795B45] hover:text-white min-h-[40px]">
-                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                    {imagePath ? 'Replace Image' : 'Upload Image'}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={handleImageUpload}
-                      disabled={uploading}
-                      className="sr-only"
-                    />
-                  </label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <input
+                    type="url"
+                    value={imagePath}
+                    onChange={(e) => setImagePath(e.target.value)}
+                    placeholder="https://example.com/announcement.jpg"
+                    className="flex-1 rounded-lg border border-[#29231F] bg-[#111111] px-3.5 py-2.5 font-mono text-xs text-white focus:border-[#795B45] focus:outline-none min-h-[44px]"
+                  />
                   {imagePath && (
-                    <div className="flex items-center gap-2">
-                      <img
-                        src={getPublicStorageUrl('site-media', imagePath)}
-                        alt="Preview"
-                        className="h-10 w-16 rounded object-cover border border-[#29231F]"
-                      />
+                    <div className="flex items-center gap-2 shrink-0">
+                      {previewUrl && (
+                        <img
+                          src={previewUrl}
+                          alt="Preview"
+                          className="h-10 w-16 rounded object-cover border border-[#29231F]"
+                        />
+                      )}
                       <button
                         type="button"
                         onClick={() => setImagePath('')}
                         className="text-xs text-red-400 hover:text-red-300"
                       >
-                        Remove
+                        Clear
                       </button>
                     </div>
                   )}
@@ -341,10 +328,10 @@ export default function AnnouncementManagement() {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving || uploading}
+                  disabled={saving}
                   className="rounded-lg bg-[#795B45] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#8C6B52] disabled:opacity-50 min-h-[44px]"
                 >
-                  {uploading ? 'Uploading...' : saving ? 'Saving...' : 'Save Announcement'}
+                  {saving ? 'Saving...' : 'Save Announcement'}
                 </button>
               </div>
             </form>

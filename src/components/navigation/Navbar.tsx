@@ -11,6 +11,7 @@ export function Navbar() {
     { label: content.nav_home_label || 'Home', to: '/' },
     { label: content.nav_twixtors_label || 'Twixtors', to: '/twixtors' },
     { label: content.nav_premium_label || 'Premium', to: '/premium' },
+    { label: 'Search', to: '/search' },
     { label: content.nav_contact_label || 'Contact', to: '/contact' },
   ];
 

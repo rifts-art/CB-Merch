@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Download } from 'lucide-react';
 import { MainLayout } from '../components/layout/MainLayout';
 import { ProductCard } from '../components/products/ProductCard';
@@ -14,6 +15,7 @@ import { TWIXTOR_CATEGORIES, type Product } from '../types';
 const PAGE_SIZE = 9;
 
 export default function Twixtors() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { content, settings } = useSite();
   const { showToast } = useToast();
   const [products, setProducts] = useState<Product[]>([]);
@@ -21,10 +23,24 @@ export default function Twixtors() {
   const [configured, setConfigured] = useState(true);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('All');
+  const [search, setSearch] = useState(() => searchParams.get('q') || '');
+  const [category, setCategory] = useState(() => searchParams.get('category') || 'All');
   const [sort, setSort] = useState<'latest' | 'oldest' | 'price_asc' | 'price_desc'>('latest');
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    const q = searchParams.get('q') || '';
+    const cat = searchParams.get('category') || 'All';
+    setSearch(q);
+    setCategory(cat);
+  }, [searchParams]);
+
+  const syncUrlParams = (nextQ: string, nextCategory: string) => {
+    const next = new URLSearchParams();
+    if (nextQ.trim()) next.set('q', nextQ.trim());
+    if (nextCategory !== 'All') next.set('category', nextCategory);
+    setSearchParams(next, { replace: true });
+  };
 
   useEffect(() => {
     let active = true;
@@ -78,8 +94,12 @@ export default function Twixtors() {
 
   return (
     <MainLayout>
-      <section className="border-b border-[#29231F] bg-halftone">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12">
+      <section className="relative overflow-hidden border-b border-[#29231F] bg-halftone">
+        <div
+          className="pointer-events-none absolute inset-0 bg-texture-mesh opacity-85"
+          aria-hidden="true"
+        />
+        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12">
           <p className="text-xs uppercase tracking-widest text-[#E8DDCE]/65">Free Resource Library</p>
           <h1 className="mt-2 font-display text-3xl sm:text-4xl font-bold text-white">
             {content.twixtors_page_heading || 'Twixtors'}
@@ -94,12 +114,14 @@ export default function Twixtors() {
               onSearchChange={(val) => {
                 setSearch(val);
                 setPage(1);
+                syncUrlParams(val, category);
               }}
               categories={TWIXTOR_CATEGORIES}
               selectedCategory={category}
               onCategoryChange={(cat) => {
                 setCategory(cat);
                 setPage(1);
+                syncUrlParams(search, cat);
               }}
               sort={sort}
               onSortChange={(s) => {
@@ -135,6 +157,7 @@ export default function Twixtors() {
                     setSearch('');
                     setCategory('All');
                     setPage(1);
+                    syncUrlParams('', 'All');
                   }
                 : undefined
             }
@@ -157,7 +180,7 @@ export default function Twixtors() {
                       type="button"
                       disabled={!hasLink}
                       onClick={() => handleOpenExternalDownload(product)}
-                      className="mt-2.5 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#795B45]/50 bg-[#29231F]/60 px-4 py-2.5 text-xs font-semibold text-[#E8DDCE] hover:bg-[#795B45] hover:text-white transition-colors disabled:opacity-45 disabled:cursor-not-allowed min-h-[42px]"
+                      className="mt-2.5 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#795B45]/50 bg-texture-surface px-4 py-2.5 text-xs font-semibold text-[#E8DDCE] hover:bg-[#795B45] hover:text-white transition-colors disabled:opacity-45 disabled:cursor-not-allowed min-h-[42px]"
                     >
                       <Download className="h-3.5 w-3.5" aria-hidden="true" />
                       {hasLink ? 'Download' : 'Link Unavailable'}
@@ -173,7 +196,7 @@ export default function Twixtors() {
                   type="button"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="rounded-lg border border-[#29231F] bg-[#181513] px-4 py-2 text-xs font-medium text-[#E8DDCE] hover:bg-[#29231F] disabled:opacity-40 min-h-[40px]"
+                  className="rounded-lg border border-[#29231F] bg-texture-surface px-4 py-2 text-xs font-medium text-[#E8DDCE] hover:bg-[#29231F] disabled:opacity-40 min-h-[40px]"
                 >
                   Previous
                 </button>
@@ -184,7 +207,7 @@ export default function Twixtors() {
                   type="button"
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="rounded-lg border border-[#29231F] bg-[#181513] px-4 py-2 text-xs font-medium text-[#E8DDCE] hover:bg-[#29231F] disabled:opacity-40 min-h-[40px]"
+                  className="rounded-lg border border-[#29231F] bg-texture-surface px-4 py-2 text-xs font-medium text-[#E8DDCE] hover:bg-[#29231F] disabled:opacity-40 min-h-[40px]"
                 >
                   Next
                 </button>

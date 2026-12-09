@@ -40,22 +40,29 @@ export function AdminLayout({ title, breadcrumb, children }: AdminLayoutProps) {
             <Terminal className="h-5 w-5 text-[#795B45]" aria-hidden="true" />
           </div>
           <p className="text-sm text-[#E8DDCE]/80 leading-relaxed">
-            Supabase environment variables are not configured in this environment yet. To enable
-            the Admin Dashboard and database persistence:
+            Google Sheets database credentials are not configured in server environment variables
+            yet. Add these server-only variables in Netlify Site Configuration (or local{' '}
+            <code className="font-mono text-white">.env</code>) to enable the Admin Dashboard:
           </p>
           <pre className="overflow-x-auto rounded-xl border border-[#29231F] bg-[#111111] p-4 font-mono text-xs text-[#E8DDCE] leading-relaxed">
-{`# 1. Configure .env
-VITE_SUPABASE_URL="https://YOUR_PROJECT_REF.supabase.co"
-VITE_SUPABASE_ANON_KEY="YOUR_SUPABASE_ANON_KEY"
-
-# 2. Push database migrations & deploy Edge Function
-supabase db push
-supabase functions deploy invite-admin
-
-# 3. Provision initial Owner in Supabase SQL Editor
-INSERT INTO public.admins (auth_user_id, email, role)
-VALUES ('YOUR_AUTH_USER_UUID', 'owner@yourdomain.com', 'OWNER');`}
+{`GOOGLE_SHEET_ID="your-google-spreadsheet-id"
+GOOGLE_SERVICE_ACCOUNT_EMAIL="service-account@project.iam.gserviceaccount.com"
+GOOGLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY-----\\n"
+ADMIN_SESSION_SECRET="generate-a-long-random-secret"
+OWNER_EMAIL="owner@yourdomain.com"
+OWNER_PASSWORD="choose-a-strong-owner-password"`}
           </pre>
+          <p className="text-xs text-[#E8DDCE]/65 leading-relaxed">
+            Share your Google Sheet with the Service Account email as an Editor. Required worksheet
+            tabs (<code className="font-mono text-[#E8DDCE]">products</code>,{' '}
+            <code className="font-mono text-[#E8DDCE]">announcements</code>,{' '}
+            <code className="font-mono text-[#E8DDCE]">site_content</code>,{' '}
+            <code className="font-mono text-[#E8DDCE]">site_settings</code>,{' '}
+            <code className="font-mono text-[#E8DDCE]">admins</code>,{' '}
+            <code className="font-mono text-[#E8DDCE]">admin_invitations</code>,{' '}
+            <code className="font-mono text-[#E8DDCE]">media_library</code>) are created automatically
+            on first access.
+          </p>
           <div className="flex items-center gap-3 pt-2">
             <Link
               to="/"

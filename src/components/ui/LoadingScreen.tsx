@@ -18,14 +18,16 @@ export function LoadingScreen() {
         <motion.div
           initial={{ opacity: 1 }}
           exit={{ opacity: 0, transition: { duration: 0.25, ease: [0.16, 1, 0.3, 1] } }}
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#111111] pointer-events-none"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#111111] bg-texture-mesh pointer-events-none"
           aria-hidden="true"
         >
+          <div className="pointer-events-none absolute inset-0 bg-halftone opacity-55" />
+          <div className="pointer-events-none absolute inset-0 overlay-film-grain opacity-75" />
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-            className="flex flex-col items-center"
+            className="relative flex flex-col items-center"
           >
             <span className="font-display text-2xl font-bold tracking-tight text-white">
               CBMerch

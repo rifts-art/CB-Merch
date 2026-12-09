@@ -17,14 +17,19 @@ export function EmptyState({
   onAction,
 }: EmptyStateProps) {
   return (
-    <div className="rounded-2xl border border-[#29231F] bg-[#171412] px-6 py-12 text-center max-w-2xl mx-auto">
-      <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-xl border border-[#795B45]/35 bg-[#29231F]/80">
-        <FolderOpen className="h-5 w-5 text-[#E8DDCE]" aria-hidden="true" />
-      </div>
-      <h3 className="font-display text-lg font-semibold text-white">{title}</h3>
-      <p className="mt-2 text-sm text-[#E8DDCE]/75 leading-relaxed max-w-md mx-auto">
-        {description}
-      </p>
+    <div className="relative overflow-hidden rounded-2xl border border-[#29231F] bg-texture-surface px-6 py-12 text-center max-w-2xl mx-auto">
+      <div
+        className="pointer-events-none absolute inset-0 bg-halftone-dense opacity-45"
+        aria-hidden="true"
+      />
+      <div className="relative">
+        <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-xl border border-[#795B45]/35 bg-[#29231F]/80">
+          <FolderOpen className="h-5 w-5 text-[#E8DDCE]" aria-hidden="true" />
+        </div>
+        <h3 className="font-display text-lg font-semibold text-white">{title}</h3>
+        <p className="mt-2 text-sm text-[#E8DDCE]/75 leading-relaxed max-w-md mx-auto">
+          {description}
+        </p>
 
       {actionLabel && actionTo && (
         <div className="mt-6">
@@ -48,6 +53,7 @@ export function EmptyState({
           </button>
         </div>
       )}
+      </div>
     </div>
   );
 }

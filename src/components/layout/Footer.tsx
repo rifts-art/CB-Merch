@@ -5,7 +5,7 @@ export function Footer() {
   const { content, settings } = useSite();
 
   return (
-    <footer className="border-t border-[#29231F] bg-[#111111] text-[#E8DDCE]/75">
+    <footer className="relative border-t border-[#29231F] bg-[#111111]/95 bg-halftone-dense text-[#E8DDCE]/75">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-14">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
           <div className="md:col-span-6">
@@ -30,6 +30,11 @@ export function Footer() {
               <li>
                 <Link to="/premium" className="hover:text-white transition-colors">
                   {content.nav_premium_label || 'Premium'}
+                </Link>
+              </li>
+              <li>
+                <Link to="/search" className="hover:text-white transition-colors">
+                  Search Catalog
                 </Link>
               </li>
               <li>

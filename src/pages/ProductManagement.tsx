@@ -11,7 +11,7 @@ import {
   fetchAdminProducts,
   toggleProductPublish,
 } from '../services/adminService';
-import { getPublicStorageUrl } from '../services/supabase';
+import { getPublicStorageUrl } from '../services/media';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { formatDate, formatINR } from '../utils/formatters';

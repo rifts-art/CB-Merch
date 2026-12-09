@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { MainLayout } from '../components/layout/MainLayout';
 import { ProductCard } from '../components/products/ProductCard';
 import { ProductFilters } from '../components/products/ProductFilters';
@@ -11,16 +12,31 @@ import { PREMIUM_CATEGORIES, type Product } from '../types';
 const PAGE_SIZE = 9;
 
 export default function Premium() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { content, settings } = useSite();
   const [products, setProducts] = useState<Product[]>([]);
   const [total, setTotal] = useState(0);
   const [configured, setConfigured] = useState(true);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('All');
+  const [search, setSearch] = useState(() => searchParams.get('q') || '');
+  const [category, setCategory] = useState(() => searchParams.get('category') || 'All');
   const [sort, setSort] = useState<'latest' | 'oldest' | 'price_asc' | 'price_desc'>('latest');
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    const q = searchParams.get('q') || '';
+    const cat = searchParams.get('category') || 'All';
+    setSearch(q);
+    setCategory(cat);
+  }, [searchParams]);
+
+  const syncUrlParams = (nextQ: string, nextCategory: string) => {
+    const next = new URLSearchParams();
+    if (nextQ.trim()) next.set('q', nextQ.trim());
+    if (nextCategory !== 'All') next.set('category', nextCategory);
+    setSearchParams(next, { replace: true });
+  };
 
   useEffect(() => {
     let active = true;
@@ -59,8 +75,12 @@ export default function Premium() {
 
   return (
     <MainLayout>
-      <section className="border-b border-[#29231F] bg-halftone">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12">
+      <section className="relative overflow-hidden border-b border-[#29231F] bg-halftone">
+        <div
+          className="pointer-events-none absolute inset-0 bg-texture-mesh opacity-85"
+          aria-hidden="true"
+        />
+        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12">
           <p className="text-xs uppercase tracking-widest text-[#E8DDCE]/65">
             Paid Editing Resources
           </p>
@@ -77,12 +97,14 @@ export default function Premium() {
               onSearchChange={(val) => {
                 setSearch(val);
                 setPage(1);
+                syncUrlParams(val, category);
               }}
               categories={PREMIUM_CATEGORIES}
               selectedCategory={category}
               onCategoryChange={(cat) => {
                 setCategory(cat);
                 setPage(1);
+                syncUrlParams(search, cat);
               }}
               sort={sort}
               onSortChange={(s) => {
@@ -119,6 +141,7 @@ export default function Premium() {
                     setSearch('');
                     setCategory('All');
                     setPage(1);
+                    syncUrlParams('', 'All');
                   }
                 : undefined
             }
@@ -141,7 +164,7 @@ export default function Premium() {
                   type="button"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="rounded-lg border border-[#29231F] bg-[#181513] px-4 py-2 text-xs font-medium text-[#E8DDCE] hover:bg-[#29231F] disabled:opacity-40 min-h-[40px]"
+                  className="rounded-lg border border-[#29231F] bg-texture-surface px-4 py-2 text-xs font-medium text-[#E8DDCE] hover:bg-[#29231F] disabled:opacity-40 min-h-[40px]"
                 >
                   Previous
                 </button>
@@ -152,7 +175,7 @@ export default function Premium() {
                   type="button"
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="rounded-lg border border-[#29231F] bg-[#181513] px-4 py-2 text-xs font-medium text-[#E8DDCE] hover:bg-[#29231F] disabled:opacity-40 min-h-[40px]"
+                  className="rounded-lg border border-[#29231F] bg-texture-surface px-4 py-2 text-xs font-medium text-[#E8DDCE] hover:bg-[#29231F] disabled:opacity-40 min-h-[40px]"
                 >
                   Next
                 </button>

@@ -13,12 +13,16 @@ export function ImageGallery({ images }: ImageGalleryProps) {
 
   return (
     <div className="space-y-3">
-      <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-[#29231F] bg-[#181513]">
+      <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-[#29231F] bg-texture-surface">
         <FallbackImage
           src={current.url}
           alt={current.alt}
           loading="eager"
           className="h-full w-full object-cover"
+        />
+        <div
+          className="pointer-events-none absolute inset-0 overlay-media-scrim opacity-55"
+          aria-hidden="true"
         />
       </div>
 

@@ -3,7 +3,6 @@ import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { Lock } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
-import { supabase } from '../services/supabase';
 import { acceptAdminInvite } from '../services/adminService';
 
 export function AdminLoginForm() {
@@ -39,23 +38,12 @@ export function AdminLoginForm() {
     }
   };
 
-  const handleForgotPassword = async (e: React.FormEvent) => {
+  const handleForgotPassword = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!supabase) return;
     setErrorMsg(null);
-    setInfoMsg(null);
-    setBusy(true);
-    try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo: `${window.location.origin}/admin`,
-      });
-      if (error) throw error;
-      setInfoMsg('Password reset link sent if an account exists for that email.');
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to send password reset email.');
-    } finally {
-      setBusy(false);
-    }
+    setInfoMsg(
+      'Administrator accounts are managed privately. Invited admins should contact the site Owner to issue a new invitation link. The site Owner can update OWNER_PASSWORD directly in Netlify Environment Variables.'
+    );
   };
 
   const handleAcceptInvite = async (e: React.FormEvent) => {
@@ -100,7 +88,7 @@ export function AdminLoginForm() {
           {mode === 'login'
             ? 'Restricted to invited Chor Bazzar administrators and the site owner.'
             : mode === 'forgot'
-              ? 'Enter your administrator email to receive a password reset link.'
+              ? 'Credential recovery instructions for CBMerch administrators and the site owner.'
               : 'Enter your invited email, invitation token, and choose a password (10+ characters).'}
         </p>
 
@@ -186,35 +174,26 @@ export function AdminLoginForm() {
 
         {mode === 'forgot' && (
           <form onSubmit={handleForgotPassword} className="mt-6 space-y-4">
-            <div>
-              <label htmlFor="reset-email" className="block text-xs font-medium text-[#E8DDCE] mb-1.5">
-                Administrator Email
-              </label>
-              <input
-                id="reset-email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-lg border border-[#29231F] bg-[#111111] px-3.5 py-2.5 text-sm text-white focus:border-[#795B45] focus:outline-none min-h-[44px]"
-              />
+            <div className="rounded-xl border border-[#29231F] bg-[#111111] p-4 text-xs text-[#E8DDCE]/80 leading-relaxed space-y-2">
+              <p>
+                <strong className="text-white">Invited Administrators:</strong> Contact the Chor
+                Bazzar site owner to remove and re-invite your account if you lose your password.
+              </p>
+              <p>
+                <strong className="text-white">Site Owner:</strong> Update{' '}
+                <code className="font-mono text-white">OWNER_PASSWORD</code> in Netlify Environment
+                Variables and redeploy to rotate your password immediately.
+              </p>
             </div>
-
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full rounded-lg bg-[#795B45] px-5 py-3 text-sm font-semibold text-white hover:bg-[#8C6B52] disabled:opacity-50 min-h-[44px]"
-            >
-              {busy ? 'Sending...' : 'Send Reset Link'}
-            </button>
 
             <button
               type="button"
               onClick={() => {
                 setErrorMsg(null);
+                setInfoMsg(null);
                 setMode('login');
               }}
-              className="w-full text-center text-xs text-[#E8DDCE]/75 hover:text-white pt-1"
+              className="w-full rounded-lg bg-[#795B45] px-5 py-3 text-sm font-semibold text-white hover:bg-[#8C6B52] min-h-[44px]"
             >
               Back to Sign In
             </button>

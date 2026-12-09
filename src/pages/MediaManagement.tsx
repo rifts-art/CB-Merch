@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Trash2, Upload } from 'lucide-react';
+import { Check, Copy, Plus, Save, Trash2 } from 'lucide-react';
 import { AdminLayout } from '../components/admin/AdminLayout';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { FallbackImage } from '../components/ui/FallbackImage';
@@ -7,13 +7,14 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSite } from '../contexts/SiteContext';
 import { useToast } from '../contexts/ToastContext';
 import {
-  deleteStorageAsset,
-  listBucketAssets,
+  addMediaLibraryItem,
+  deleteMediaLibraryItem,
+  fetchAdminMediaLibrary,
   saveSiteContentMap,
-  uploadStorageAsset,
 } from '../services/adminService';
-import { getPublicStorageUrl } from '../services/supabase';
-import type { StorageObjectItem } from '../types';
+import { getPublicStorageUrl } from '../services/media';
+import { isValidHttpsUrl } from '../utils/formatters';
+import type { MediaLibraryItem } from '../types';
 
 const SITE_SLOTS = [
   { key: 'hero_banner_path', label: 'Hero Banner', folder: 'hero' },
@@ -28,96 +29,111 @@ export default function MediaManagement() {
   const { content, refreshSiteConfig } = useSite();
   const { showToast } = useToast();
 
-  const [bucket, setBucket] = useState<'site-media' | 'product-banners' | 'product-previews'>(
-    'site-media'
-  );
-  const [assets, setAssets] = useState<StorageObjectItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [uploading, setUploading] = useState(false);
-  const [deleting, setDeleting] = useState<StorageObjectItem | null>(null);
+  const [slotUrls, setSlotUrls] = useState<Record<string, string>>({});
+  const [savingSlotKey, setSavingSlotKey] = useState<string | null>(null);
 
-  const loadAssets = async (targetBucket = bucket) => {
+  const [items, setItems] = useState<MediaLibraryItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [newLabel, setNewLabel] = useState('');
+  const [newUrl, setNewUrl] = useState('');
+  const [newType, setNewType] = useState<'image' | 'video'>('image');
+  const [newFolder, setNewFolder] = useState('site-media');
+  const [adding, setAdding] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<MediaLibraryItem | null>(null);
+
+  useEffect(() => {
+    const initial: Record<string, string> = {};
+    for (const slot of SITE_SLOTS) {
+      initial[slot.key] = content[slot.key] || '';
+    }
+    setSlotUrls(initial);
+  }, [content]);
+
+  const loadLibrary = async () => {
     setLoading(true);
     try {
-      const list = await listBucketAssets(targetBucket);
-      setAssets(list);
+      const list = await fetchAdminMediaLibrary();
+      setItems(list);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to list media.', 'error');
+      showToast(err instanceof Error ? err.message : 'Unable to load media URLs.', 'error');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadAssets(bucket);
-  }, [bucket]);
+    loadLibrary();
+  }, []);
 
-  const handleUploadSlot = async (
-    slotKey: string,
-    folder: string,
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file || !user) return;
-    setUploading(true);
+  const handleSaveSlot = async (slotKey: string) => {
+    if (!user) return;
+    const val = (slotUrls[slotKey] || '').trim();
+    if (val && !isValidHttpsUrl(val)) {
+      showToast('Banner URL must start with https://', 'error');
+      return;
+    }
+    setSavingSlotKey(slotKey);
     try {
-      const path = await uploadStorageAsset('site-media', file, folder);
-      await saveSiteContentMap({ [slotKey]: path }, user.id, { [slotKey]: 'image' });
+      await saveSiteContentMap({ [slotKey]: val }, user.id, { [slotKey]: 'image' });
       await refreshSiteConfig();
-      await loadAssets('site-media');
       showToast('Banner updated on live site.', 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Upload failed.', 'error');
+      showToast(err instanceof Error ? err.message : 'Unable to update banner.', 'error');
     } finally {
-      setUploading(false);
-      e.target.value = '';
+      setSavingSlotKey(null);
     }
   };
 
   const handleClearSlot = async (slotKey: string) => {
     if (!user) return;
+    setSavingSlotKey(slotKey);
     try {
       await saveSiteContentMap({ [slotKey]: '' }, user.id, { [slotKey]: 'image' });
+      setSlotUrls((prev) => ({ ...prev, [slotKey]: '' }));
       await refreshSiteConfig();
       showToast('Banner slot cleared.', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to clear slot.', 'error');
+    } finally {
+      setSavingSlotKey(null);
     }
   };
 
-  const handleUploadToBucket = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
+  const handleAddMediaUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isValidHttpsUrl(newUrl)) {
+      showToast('Media URL must start with https://', 'error');
+      return;
+    }
+    setAdding(true);
     try {
-      const folder =
-        bucket === 'product-banners'
-          ? 'banners'
-          : bucket === 'product-previews'
-            ? file.type.startsWith('video/')
-              ? 'videos'
-              : 'images'
-            : 'hero';
-      await uploadStorageAsset(bucket, file, folder);
-      await loadAssets(bucket);
-      showToast('Asset uploaded to storage.', 'success');
+      await addMediaLibraryItem({
+        label: newLabel.trim(),
+        url: newUrl.trim(),
+        media_type: newType,
+        folder: newFolder,
+      });
+      setNewLabel('');
+      setNewUrl('');
+      await loadLibrary();
+      showToast('Media URL saved to library.', 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Upload failed.', 'error');
+      showToast(err instanceof Error ? err.message : 'Unable to save media URL.', 'error');
     } finally {
-      setUploading(false);
-      e.target.value = '';
+      setAdding(false);
     }
   };
 
   const handleDeleteAsset = async () => {
     if (!deleting) return;
     try {
-      await deleteStorageAsset(deleting.bucket, deleting.fullPath);
-      setAssets((prev) => prev.filter((a) => a.fullPath !== deleting.fullPath));
-      showToast('Storage file deleted.', 'success');
+      await deleteMediaLibraryItem(deleting.id);
+      setItems((prev) => prev.filter((a) => a.id !== deleting.id));
+      showToast('Media URL removed.', 'success');
       setDeleting(null);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to delete file.', 'error');
+      showToast(err instanceof Error ? err.message : 'Failed to remove media URL.', 'error');
     }
   };
 
@@ -131,14 +147,19 @@ export default function MediaManagement() {
               Active Website Banners & Backgrounds
             </h2>
             <p className="mt-1 text-xs text-[#E8DDCE]/70">
-              Upload, replace, or remove images directly. Changes update the live site immediately.
+              Assign or clear HTTPS image URLs for homepage banners and backgrounds. Saving updates
+              the live storefront immediately.
             </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {SITE_SLOTS.map((slot) => {
-              const currentPath = content[slot.key] || '';
-              const url = getPublicStorageUrl('site-media', currentPath);
+              const draftUrl = slotUrls[slot.key] ?? '';
+              const previewUrl = isValidHttpsUrl(draftUrl)
+                ? getPublicStorageUrl('site-media', draftUrl)
+                : '';
+              const isBusy = savingSlotKey === slot.key;
+
               return (
                 <div
                   key={slot.key}
@@ -147,31 +168,39 @@ export default function MediaManagement() {
                   <div className="text-xs font-semibold text-white">{slot.label}</div>
                   <div className="aspect-[16/9] rounded-lg overflow-hidden border border-[#29231F] bg-[#181513]">
                     <FallbackImage
-                      src={url}
+                      src={previewUrl}
                       alt={slot.label}
                       placeholderLabel="Empty Slot"
                       className="h-full w-full object-cover"
                     />
                   </div>
+                  <input
+                    type="url"
+                    value={draftUrl}
+                    onChange={(e) =>
+                      setSlotUrls((prev) => ({ ...prev, [slot.key]: e.target.value }))
+                    }
+                    placeholder="https://example.com/banner.jpg"
+                    className="w-full rounded-lg border border-[#29231F] bg-[#181513] px-3 py-2 font-mono text-[11px] text-white focus:border-[#795B45] focus:outline-none min-h-[38px]"
+                  />
                   <div className="flex items-center justify-between gap-2">
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#795B45]/50 bg-[#29231F]/60 px-3 py-1.5 text-xs text-[#E8DDCE] hover:bg-[#795B45] hover:text-white">
-                      <Upload className="h-3.5 w-3.5" />
-                      {currentPath ? 'Replace' : 'Upload'}
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        disabled={uploading}
-                        onChange={(e) => handleUploadSlot(slot.key, slot.folder, e)}
-                        className="sr-only"
-                      />
-                    </label>
-                    {currentPath && (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => handleSaveSlot(slot.key)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#795B45]/50 bg-[#29231F]/60 px-3 py-1.5 text-xs text-[#E8DDCE] hover:bg-[#795B45] hover:text-white disabled:opacity-50"
+                    >
+                      <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                      {isBusy ? 'Saving...' : 'Save URL'}
+                    </button>
+                    {content[slot.key] && (
                       <button
                         type="button"
+                        disabled={isBusy}
                         onClick={() => handleClearSlot(slot.key)}
                         className="text-xs text-red-400 hover:text-red-300"
                       >
-                        Remove
+                        Clear
                       </button>
                     )}
                   </div>
@@ -181,82 +210,125 @@ export default function MediaManagement() {
           </div>
         </section>
 
-        {/* Storage Bucket Explorer */}
+        {/* Saved HTTPS Media Library */}
         <section className="rounded-2xl border border-[#29231F] bg-[#161311] p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(['site-media', 'product-banners', 'product-previews'] as const).map((b) => (
-                <button
-                  key={b}
-                  type="button"
-                  onClick={() => setBucket(b)}
-                  className={`rounded-lg px-3.5 py-2 text-xs font-medium min-h-[38px] ${
-                    bucket === b
-                      ? 'bg-[#795B45] text-white'
-                      : 'border border-[#29231F] bg-[#111111] text-[#E8DDCE]/75 hover:text-white'
-                  }`}
-                >
-                  {b}
-                </button>
-              ))}
-            </div>
-
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#795B45] px-4 py-2 text-xs font-semibold text-white hover:bg-[#8C6B52] min-h-[38px]">
-              <Upload className="h-3.5 w-3.5" />
-              {uploading ? 'Uploading...' : 'Upload Asset'}
-              <input
-                type="file"
-                accept={
-                  bucket === 'product-previews'
-                    ? 'image/jpeg,image/png,image/webp,video/mp4,video/webm'
-                    : 'image/jpeg,image/png,image/webp'
-                }
-                disabled={uploading}
-                onChange={handleUploadToBucket}
-                className="sr-only"
-              />
-            </label>
+          <div>
+            <h2 className="font-display text-lg font-semibold text-white">Saved Media URL Library</h2>
+            <p className="mt-1 text-xs text-[#E8DDCE]/70">
+              Bookmark reusable HTTPS image and video URLs in your Google Sheet so admins can copy
+              and paste them into products, banners, and announcements.
+            </p>
           </div>
 
+          <form
+            onSubmit={handleAddMediaUrl}
+            className="grid grid-cols-1 md:grid-cols-12 gap-3 rounded-xl border border-[#29231F] bg-[#111111] p-4"
+          >
+            <input
+              type="text"
+              value={newLabel}
+              onChange={(e) => setNewLabel(e.target.value)}
+              placeholder="Label (e.g. Gojo Twixtor Banner)"
+              className="md:col-span-3 rounded-lg border border-[#29231F] bg-[#181513] px-3 py-2 text-xs text-white focus:border-[#795B45] focus:outline-none min-h-[40px]"
+            />
+            <select
+              aria-label="Media type"
+              value={newType}
+              onChange={(e) => setNewType(e.target.value as 'image' | 'video')}
+              className="md:col-span-2 rounded-lg border border-[#29231F] bg-[#181513] px-3 py-2 text-xs text-white focus:border-[#795B45] focus:outline-none min-h-[40px]"
+            >
+              <option value="image">Image</option>
+              <option value="video">Video</option>
+            </select>
+            <select
+              aria-label="Media category"
+              value={newFolder}
+              onChange={(e) => setNewFolder(e.target.value)}
+              className="md:col-span-2 rounded-lg border border-[#29231F] bg-[#181513] px-3 py-2 text-xs text-white focus:border-[#795B45] focus:outline-none min-h-[40px]"
+            >
+              <option value="site-media">Site Media</option>
+              <option value="product-banners">Product Banners</option>
+              <option value="product-previews">Product Previews</option>
+            </select>
+            <input
+              type="url"
+              required
+              value={newUrl}
+              onChange={(e) => setNewUrl(e.target.value)}
+              placeholder="https://example.com/asset.webp"
+              className="md:col-span-3 rounded-lg border border-[#29231F] bg-[#181513] px-3 py-2 font-mono text-xs text-white focus:border-[#795B45] focus:outline-none min-h-[40px]"
+            />
+            <button
+              type="submit"
+              disabled={adding}
+              className="md:col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#795B45] px-4 py-2 text-xs font-semibold text-white hover:bg-[#8C6B52] disabled:opacity-50 min-h-[40px]"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {adding ? 'Saving...' : 'Add URL'}
+            </button>
+          </form>
+
           {loading ? (
-            <div className="text-xs text-[#E8DDCE]/65 py-6">Loading storage objects...</div>
-          ) : assets.length === 0 ? (
+            <div className="text-xs text-[#E8DDCE]/65 py-6">Loading saved media URLs...</div>
+          ) : items.length === 0 ? (
             <div className="rounded-xl border border-[#29231F] bg-[#111111] p-8 text-center text-xs text-[#E8DDCE]/65">
-              No files uploaded in <code className="font-mono text-white">{bucket}</code> yet.
+              No media URLs bookmarked yet. Paste an HTTPS image or video URL above to save it.
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {assets.map((item) => {
-                const publicUrl = getPublicStorageUrl(item.bucket, item.fullPath);
-                const isVideo = item.name.endsWith('.mp4') || item.name.endsWith('.webm');
+              {items.map((item) => {
+                const safeUrl = getPublicStorageUrl('site-media', item.url);
+                const isVideo = item.media_type === 'video';
+                const isCopied = copiedId === item.id;
                 return (
                   <div
-                    key={item.fullPath}
+                    key={item.id}
                     className="rounded-xl border border-[#29231F] bg-[#111111] overflow-hidden flex flex-col"
                   >
                     <div className="aspect-[4/3] bg-[#181513] overflow-hidden">
                       {isVideo ? (
-                        <video src={publicUrl} className="h-full w-full object-cover" muted />
+                        <video src={safeUrl} className="h-full w-full object-cover" muted controls />
                       ) : (
                         <FallbackImage
-                          src={publicUrl}
-                          alt={item.name}
+                          src={safeUrl}
+                          alt={item.label}
                           className="h-full w-full object-cover"
                         />
                       )}
                     </div>
-                    <div className="p-3 flex items-center justify-between gap-2 text-xs">
-                      <span className="font-mono text-[11px] text-[#E8DDCE]/80 truncate">
-                        {item.fullPath}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setDeleting(item)}
-                        className="text-red-400 hover:text-red-300 p-1 shrink-0"
-                        aria-label={`Delete ${item.name}`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                    <div className="p-3 space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-white truncate">{item.label}</span>
+                        <span className="font-mono text-[10px] uppercase text-[#E8DDCE]/60 shrink-0">
+                          {item.media_type}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await navigator.clipboard.writeText(item.url);
+                            setCopiedId(item.id);
+                            window.setTimeout(() => setCopiedId(null), 1800);
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-[#29231F] bg-[#181513] px-2.5 py-1 text-[11px] text-[#E8DDCE] hover:text-white"
+                        >
+                          {isCopied ? (
+                            <Check className="h-3 w-3" />
+                          ) : (
+                            <Copy className="h-3 w-3" />
+                          )}
+                          {isCopied ? 'Copied' : 'Copy URL'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleting(item)}
+                          className="text-red-400 hover:text-red-300 p-1 shrink-0"
+                          aria-label={`Delete ${item.label}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -268,9 +340,9 @@ export default function MediaManagement() {
 
       <ConfirmDialog
         open={Boolean(deleting)}
-        title="Delete Storage Asset?"
-        description={`Remove "${deleting?.fullPath}" from Supabase Storage? Any resource or banner referencing this path will show a neutral placeholder until replaced.`}
-        confirmLabel="Delete File"
+        title="Remove Saved Media URL?"
+        description={`Remove "${deleting?.label}" from the media library? Any product or banner still using this URL will remain unchanged until edited.`}
+        confirmLabel="Remove"
         destructive
         onConfirm={handleDeleteAsset}
         onCancel={() => setDeleting(null)}

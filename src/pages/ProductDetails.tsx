@@ -7,7 +7,7 @@ import { VideoPreviewPlayer } from '../components/previews/VideoPreviewPlayer';
 import { EmptyState } from '../components/ui/EmptyState';
 import { useSite } from '../contexts/SiteContext';
 import { fetchProductBySlug } from '../services/catalogService';
-import { getPublicStorageUrl } from '../services/supabase';
+import { getPublicStorageUrl } from '../services/media';
 import { formatDate, formatINR, isValidDestinationUrl, isValidHttpsUrl } from '../utils/formatters';
 import type { Product } from '../types';
 
@@ -115,32 +115,37 @@ export default function ProductDetails() {
 
   return (
     <MainLayout>
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
-        <Link
-          to={product.product_type === 'FREE' ? '/twixtors' : '/premium'}
-          className="inline-flex items-center gap-2 text-xs font-medium text-[#E8DDCE]/75 hover:text-white transition-colors mb-8"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          Back to {product.product_type === 'FREE' ? 'Twixtors' : 'Premium Resources'}
-        </Link>
+      <div className="relative">
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-texture-mesh opacity-60"
+          aria-hidden="true"
+        />
+        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+          <Link
+            to={product.product_type === 'FREE' ? '/twixtors' : '/premium'}
+            className="inline-flex items-center gap-2 text-xs font-medium text-[#E8DDCE]/75 hover:text-white transition-colors mb-8"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            Back to {product.product_type === 'FREE' ? 'Twixtors' : 'Premium Resources'}
+          </Link>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-          {/* Left: Banner Gallery & Video Previews */}
-          <div className="lg:col-span-7 space-y-6">
-            <ImageGallery images={galleryImages} />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+            {/* Left: Banner Gallery & Video Previews */}
+            <div className="lg:col-span-7 space-y-6">
+              <ImageGallery images={galleryImages} />
 
-            {videoPreviews.map((vid) => (
-              <VideoPreviewPlayer
-                key={vid.id}
-                videoUrl={getPublicStorageUrl('product-previews', vid.storage_path)}
-                posterUrl={bannerUrl || undefined}
-                title={product.title}
-              />
-            ))}
-          </div>
+              {videoPreviews.map((vid) => (
+                <VideoPreviewPlayer
+                  key={vid.id}
+                  videoUrl={getPublicStorageUrl('product-previews', vid.storage_path)}
+                  posterUrl={bannerUrl || undefined}
+                  title={product.title}
+                />
+              ))}
+            </div>
 
-          {/* Right: Resource Details & Download / Contact Admin Action */}
-          <div className="lg:col-span-5 lg:sticky lg:top-24 rounded-2xl border border-[#29231F] bg-[#161311] p-6 sm:p-8 space-y-6">
+            {/* Right: Resource Details & Download / Contact Admin Action */}
+            <div className="lg:col-span-5 lg:sticky lg:top-24 rounded-2xl border border-[#29231F] bg-texture-surface p-6 sm:p-8 space-y-6">
             <div>
               <div className="flex items-center gap-2 text-xs text-[#E8DDCE]/65">
                 <span>{product.category}</span>
@@ -238,6 +243,7 @@ export default function ProductDetails() {
             )}
           </div>
         </div>
+      </div>
       </div>
     </MainLayout>
   );

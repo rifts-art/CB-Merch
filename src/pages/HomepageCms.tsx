@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Upload } from 'lucide-react';
 import { AdminLayout } from '../components/admin/AdminLayout';
 import { FallbackImage } from '../components/ui/FallbackImage';
 import { useAuth } from '../contexts/AuthContext';
 import { useSite } from '../contexts/SiteContext';
 import { useToast } from '../contexts/ToastContext';
-import { saveSiteContentMap, uploadStorageAsset } from '../services/adminService';
-import { getPublicStorageUrl } from '../services/supabase';
+import { saveSiteContentMap } from '../services/adminService';
+import { getPublicStorageUrl } from '../services/media';
+import { isValidHttpsUrl } from '../utils/formatters';
 import type { ContentType } from '../types';
 
 export default function HomepageCms() {
@@ -37,7 +37,6 @@ export default function HomepageCms() {
     featured_premium_description: '',
     premium_section_banner_path: '',
   });
-  const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -66,29 +65,25 @@ export default function HomepageCms() {
     });
   }, [content]);
 
-  const handleImageUpload = async (
-    key: 'hero_banner_path' | 'hero_bg_path' | 'twixtors_section_banner_path' | 'premium_section_banner_path',
-    folder: string,
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingKey(key);
-    try {
-      const path = await uploadStorageAsset('site-media', file, folder);
-      setForm((prev) => ({ ...prev, [key]: path }));
-      showToast('Image uploaded. Click Save Homepage Content to publish.', 'success');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Upload failed.', 'error');
-    } finally {
-      setUploadingKey(null);
-      e.target.value = '';
-    }
-  };
-
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+
+    const imageKeys = [
+      'hero_banner_path',
+      'hero_bg_path',
+      'twixtors_section_banner_path',
+      'premium_section_banner_path',
+    ] as const;
+
+    for (const key of imageKeys) {
+      const val = form[key].trim();
+      if (val && !isValidHttpsUrl(val)) {
+        showToast('All banner and background image URLs must start with https://', 'error');
+        return;
+      }
+    }
+
     setSaving(true);
     try {
       const typeMap: Record<string, ContentType> = {
@@ -218,33 +213,30 @@ export default function HomepageCms() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
             {/* Hero Banner */}
             <div className="space-y-3">
-              <div className="text-xs font-medium text-[#E8DDCE]">Hero Banner Image</div>
+              <div className="text-xs font-medium text-[#E8DDCE]">Hero Banner Image (HTTPS URL)</div>
               <div className="aspect-[16/9] rounded-xl overflow-hidden border border-[#29231F] bg-[#111111]">
                 <FallbackImage
                   src={getPublicStorageUrl('site-media', form.hero_banner_path)}
                   alt="Hero banner preview"
-                  placeholderLabel="No Hero Banner Uploaded"
+                  placeholderLabel="No Hero Banner Set"
                   className="h-full w-full object-cover"
                 />
               </div>
-              <div className="flex items-center gap-3">
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#795B45]/50 bg-[#29231F]/60 px-3.5 py-2 text-xs text-[#E8DDCE] hover:bg-[#795B45] hover:text-white">
-                  <Upload className="h-3.5 w-3.5" />
-                  {uploadingKey === 'hero_banner_path' ? 'Uploading...' : 'Upload / Replace'}
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(e) => handleImageUpload('hero_banner_path', 'hero', e)}
-                    className="sr-only"
-                  />
-                </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="url"
+                  value={form.hero_banner_path}
+                  onChange={(e) => setForm({ ...form, hero_banner_path: e.target.value })}
+                  placeholder="https://example.com/hero-banner.jpg"
+                  className="flex-1 rounded-lg border border-[#29231F] bg-[#111111] px-3 py-2 font-mono text-xs text-white focus:border-[#795B45] focus:outline-none min-h-[40px]"
+                />
                 {form.hero_banner_path && (
                   <button
                     type="button"
                     onClick={() => setForm({ ...form, hero_banner_path: '' })}
-                    className="text-xs text-red-400 hover:text-red-300"
+                    className="text-xs text-red-400 hover:text-red-300 shrink-0"
                   >
-                    Remove
+                    Clear
                   </button>
                 )}
               </div>
@@ -252,7 +244,7 @@ export default function HomepageCms() {
 
             {/* Hero Background Image */}
             <div className="space-y-3">
-              <div className="text-xs font-medium text-[#E8DDCE]">Hero Background Image</div>
+              <div className="text-xs font-medium text-[#E8DDCE]">Hero Background Image (HTTPS URL)</div>
               <div className="aspect-[16/9] rounded-xl overflow-hidden border border-[#29231F] bg-[#111111]">
                 <FallbackImage
                   src={getPublicStorageUrl('site-media', form.hero_bg_path)}
@@ -261,24 +253,21 @@ export default function HomepageCms() {
                   className="h-full w-full object-cover"
                 />
               </div>
-              <div className="flex items-center gap-3">
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#795B45]/50 bg-[#29231F]/60 px-3.5 py-2 text-xs text-[#E8DDCE] hover:bg-[#795B45] hover:text-white">
-                  <Upload className="h-3.5 w-3.5" />
-                  {uploadingKey === 'hero_bg_path' ? 'Uploading...' : 'Upload / Replace'}
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(e) => handleImageUpload('hero_bg_path', 'backgrounds', e)}
-                    className="sr-only"
-                  />
-                </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="url"
+                  value={form.hero_bg_path}
+                  onChange={(e) => setForm({ ...form, hero_bg_path: e.target.value })}
+                  placeholder="https://example.com/hero-background.jpg"
+                  className="flex-1 rounded-lg border border-[#29231F] bg-[#111111] px-3 py-2 font-mono text-xs text-white focus:border-[#795B45] focus:outline-none min-h-[40px]"
+                />
                 {form.hero_bg_path && (
                   <button
                     type="button"
                     onClick={() => setForm({ ...form, hero_bg_path: '' })}
-                    className="text-xs text-red-400 hover:text-red-300"
+                    className="text-xs text-red-400 hover:text-red-300 shrink-0"
                   >
-                    Remove
+                    Clear
                   </button>
                 )}
               </div>
@@ -366,28 +355,23 @@ export default function HomepageCms() {
                 className="rounded-lg border border-[#29231F] bg-[#181513] px-3 py-2 text-xs text-white"
               />
             </div>
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#29231F] bg-[#181513] px-3 py-2 text-xs text-[#E8DDCE] hover:border-[#795B45]">
-                <Upload className="h-3.5 w-3.5" />
-                {form.twixtors_section_banner_path
-                  ? 'Replace Twixtors Gateway Banner'
-                  : 'Upload Twixtors Gateway Banner'}
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={(e) =>
-                    handleImageUpload('twixtors_section_banner_path', 'sections', e)
-                  }
-                  className="sr-only"
-                />
-              </label>
+            <div className="flex items-center gap-2 pt-1">
+              <input
+                type="url"
+                value={form.twixtors_section_banner_path}
+                onChange={(e) =>
+                  setForm({ ...form, twixtors_section_banner_path: e.target.value })
+                }
+                placeholder="Twixtors Gateway Banner HTTPS URL (https://...)"
+                className="flex-1 rounded-lg border border-[#29231F] bg-[#181513] px-3 py-2 font-mono text-xs text-white"
+              />
               {form.twixtors_section_banner_path && (
                 <button
                   type="button"
                   onClick={() => setForm({ ...form, twixtors_section_banner_path: '' })}
-                  className="text-xs text-red-400"
+                  className="text-xs text-red-400 shrink-0"
                 >
-                  Remove Banner
+                  Clear
                 </button>
               )}
             </div>
@@ -430,28 +414,23 @@ export default function HomepageCms() {
                 className="rounded-lg border border-[#29231F] bg-[#181513] px-3 py-2 text-xs text-white"
               />
             </div>
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#29231F] bg-[#181513] px-3 py-2 text-xs text-[#E8DDCE] hover:border-[#795B45]">
-                <Upload className="h-3.5 w-3.5" />
-                {form.premium_section_banner_path
-                  ? 'Replace Premium Gateway Banner'
-                  : 'Upload Premium Gateway Banner'}
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={(e) =>
-                    handleImageUpload('premium_section_banner_path', 'sections', e)
-                  }
-                  className="sr-only"
-                />
-              </label>
+            <div className="flex items-center gap-2 pt-1">
+              <input
+                type="url"
+                value={form.premium_section_banner_path}
+                onChange={(e) =>
+                  setForm({ ...form, premium_section_banner_path: e.target.value })
+                }
+                placeholder="Premium Gateway Banner HTTPS URL (https://...)"
+                className="flex-1 rounded-lg border border-[#29231F] bg-[#181513] px-3 py-2 font-mono text-xs text-white"
+              />
               {form.premium_section_banner_path && (
                 <button
                   type="button"
                   onClick={() => setForm({ ...form, premium_section_banner_path: '' })}
-                  className="text-xs text-red-400"
+                  className="text-xs text-red-400 shrink-0"
                 >
-                  Remove Banner
+                  Clear
                 </button>
               )}
             </div>
@@ -460,7 +439,7 @@ export default function HomepageCms() {
 
         <button
           type="submit"
-          disabled={saving || Boolean(uploadingKey)}
+          disabled={saving}
           className="rounded-lg bg-[#795B45] px-6 py-3 text-sm font-semibold text-white hover:bg-[#8C6B52] disabled:opacity-50 min-h-[44px]"
         >
           {saving ? 'Publishing Changes...' : 'Save Homepage Content'}
