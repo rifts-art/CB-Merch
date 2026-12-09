@@ -37,13 +37,24 @@ export function getServerEnv(name: string): string {
 }
 
 export function stripWrappingQuotes(value: string): string {
-  const trimmed = value.trim();
-  if (
-    trimmed.length >= 2 &&
-    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-      (trimmed.startsWith("'") && trimmed.endsWith("'")))
-  ) {
-    return trimmed.slice(1, -1).trim();
+  let trimmed = value.trim();
+  let changed = true;
+  while (changed && trimmed.length >= 2) {
+    changed = false;
+    if (
+      (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'"))
+    ) {
+      trimmed = trimmed.slice(1, -1).trim();
+      changed = true;
+    } else if (
+      trimmed.length >= 4 &&
+      ((trimmed.startsWith('\\"') && trimmed.endsWith('\\"')) ||
+        (trimmed.startsWith("\\'") && trimmed.endsWith("\\'")))
+    ) {
+      trimmed = trimmed.slice(2, -2).trim();
+      changed = true;
+    }
   }
   return trimmed;
 }

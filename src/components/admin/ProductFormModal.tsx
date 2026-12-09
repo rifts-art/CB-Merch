@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { HardDrive, Plus, Trash2, X } from 'lucide-react';
+import { Plus, Trash2, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { saveProduct } from '../../services/adminService';
 import { resolveMediaUrl } from '../../services/media';
-import { DrivePickerModal } from './DrivePickerModal';
 import { generateSlug, isValidHttpsUrl } from '../../utils/formatters';
 import {
   PREMIUM_CATEGORIES,
@@ -54,7 +53,6 @@ export function ProductFormModal({
   const [isPublished, setIsPublished] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [driveTarget, setDriveTarget] = useState<'download' | 'banner' | 'preview' | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -303,25 +301,15 @@ export function ProductFormModal({
               <label htmlFor="prod-dl-url" className="block text-xs font-medium text-[#E8DDCE] mb-1.5">
                 External Download Link * (Google Drive, MediaFire, Dropbox, MEGA, etc.)
               </label>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  id="prod-dl-url"
-                  type="url"
-                  required
-                  value={externalUrl}
-                  onChange={(e) => setExternalUrl(e.target.value)}
-                  placeholder="https://drive.google.com/..."
-                  className="flex-1 rounded-lg border border-[#29231F] bg-[#111111] px-3.5 py-2.5 font-mono text-xs text-white focus:border-[#795B45] focus:outline-none min-h-[44px]"
-                />
-                <button
-                  type="button"
-                  onClick={() => setDriveTarget('download')}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#795B45]/50 bg-[#29231F]/60 px-3.5 py-2 text-xs font-medium text-[#E8DDCE] hover:bg-[#795B45] hover:text-white transition-colors min-h-[44px] shrink-0"
-                >
-                  <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
-                  Pick from Drive
-                </button>
-              </div>
+              <input
+                id="prod-dl-url"
+                type="url"
+                required
+                value={externalUrl}
+                onChange={(e) => setExternalUrl(e.target.value)}
+                placeholder="https://drive.google.com/..."
+                className="w-full rounded-lg border border-[#29231F] bg-[#111111] px-3.5 py-2.5 font-mono text-xs text-white focus:border-[#795B45] focus:outline-none min-h-[44px]"
+              />
             </div>
           ) : (
             <div className="rounded-xl border border-[#29231F] bg-[#111111] px-4 py-3 text-xs text-[#E8DDCE]/75">
@@ -344,14 +332,6 @@ export function ProductFormModal({
                 placeholder="https://example.com/banner.jpg"
                 className="flex-1 rounded-lg border border-[#29231F] bg-[#111111] px-3.5 py-2.5 font-mono text-xs text-white focus:border-[#795B45] focus:outline-none min-h-[44px]"
               />
-              <button
-                type="button"
-                onClick={() => setDriveTarget('banner')}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#795B45]/50 bg-[#29231F]/60 px-3.5 py-2 text-xs font-medium text-[#E8DDCE] hover:bg-[#795B45] hover:text-white transition-colors min-h-[44px] shrink-0"
-              >
-                <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
-                Pick from Drive
-              </button>
               {bannerPath && (
                 <div className="flex items-center gap-2 shrink-0">
                   {bannerPreviewUrl && (
@@ -403,14 +383,6 @@ export function ProductFormModal({
                 }
                 className="flex-1 rounded-lg border border-[#29231F] bg-[#181513] px-3 py-2 font-mono text-xs text-white focus:border-[#795B45] focus:outline-none min-h-[40px]"
               />
-              <button
-                type="button"
-                onClick={() => setDriveTarget('preview')}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#29231F] bg-[#181513] px-3 py-2 text-xs font-medium text-[#E8DDCE] hover:bg-[#29231F] hover:text-white transition-colors min-h-[40px] shrink-0"
-              >
-                <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
-                Drive
-              </button>
               <button
                 type="button"
                 onClick={handleAddPreviewUrl}
@@ -476,36 +448,6 @@ export function ProductFormModal({
           </div>
         </form>
       </div>
-
-      <DrivePickerModal
-        open={Boolean(driveTarget)}
-        mode={
-          driveTarget === 'download'
-            ? 'download'
-            : driveTarget === 'banner'
-              ? 'image'
-              : draftMediaType
-        }
-        title={
-          driveTarget === 'download'
-            ? 'Select Twixtor Download File from Google Drive'
-            : driveTarget === 'banner'
-              ? 'Select Resource Banner from Google Drive'
-              : 'Select Preview Media from Google Drive'
-        }
-        onSelect={(url, file) => {
-          if (driveTarget === 'download') {
-            setExternalUrl(url);
-          } else if (driveTarget === 'banner') {
-            setBannerPath(url);
-          } else if (driveTarget === 'preview') {
-            const detectedType = file.mimeType.startsWith('video/') ? 'video' : 'image';
-            setMediaItems((prev) => [...prev, { media_type: detectedType, storage_path: url }]);
-          }
-          setDriveTarget(null);
-        }}
-        onClose={() => setDriveTarget(null)}
-      />
     </div>
   );
 }

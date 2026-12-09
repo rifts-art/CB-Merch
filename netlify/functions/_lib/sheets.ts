@@ -84,25 +84,48 @@ function normalizePemBody(raw: string): string {
   let candidate = stripWrappingQuotes(raw);
   if (!candidate) return '';
 
-  // Support JSON-escaped strings or raw newline variants
+  // Support JSON-escaped strings or raw newline variants (\n, \\n, \r\n, \r)
   candidate = candidate
     .replace(/\\\\r\\\\n/g, '\n')
     .replace(/\\\\n/g, '\n')
     .replace(/\\r\\n/g, '\n')
     .replace(/\\n/g, '\n')
+    .replace(/\\r/g, '\n')
     .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
     .trim();
 
-  // Support Base64-encoded PEM strings stored to bypass UI newline handling
+  // Support Base64-encoded PEM strings or raw PKCS#8 DER base64 stored without PEM headers
   if (!PEM_KEY_PATTERN.test(candidate) && /^[A-Za-z0-9+/=\s]+$/.test(candidate) && candidate.length > 64) {
+    const compactBase64 = candidate.replace(/\s+/g, '');
     try {
-      const decoded = Buffer.from(candidate.replace(/\s+/g, ''), 'base64').toString('utf8').trim();
-      const decodedNormalized = decoded.replace(/\\n/g, '\n').replace(/\r\n/g, '\n').trim();
+      const decoded = Buffer.from(compactBase64, 'base64').toString('utf8').trim();
+      const decodedNormalized = decoded
+        .replace(/\\n/g, '\n')
+        .replace(/\r\n/g, '\n')
+        .replace(/\r/g, '\n')
+        .trim();
       if (PEM_KEY_PATTERN.test(decodedNormalized)) {
         candidate = decodedNormalized;
       }
     } catch {
-      // Ignore invalid base64
+      // Ignore invalid UTF-8 base64
+    }
+
+    if (!PEM_KEY_PATTERN.test(candidate)) {
+      try {
+        const keyObject = crypto.createPrivateKey({
+          key: Buffer.from(compactBase64, 'base64'),
+          format: 'der',
+          type: 'pkcs8',
+        });
+        const exportedPem = keyObject.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
+        if (PEM_KEY_PATTERN.test(exportedPem)) {
+          candidate = exportedPem;
+        }
+      } catch {
+        // Ignore if not valid PKCS#8 DER base64
+      }
     }
   }
 
@@ -208,7 +231,9 @@ export function getSheetsDiagnostics(): SheetsEnvDiagnostics {
     .replace(/\\\\n/g, '\n')
     .replace(/\\r\\n/g, '\n')
     .replace(/\\n/g, '\n')
-    .replace(/\r\n/g, '\n');
+    .replace(/\\r/g, '\n')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n');
 
   if (!/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(inspectedKeyText) && privateKey) {
     inspectedKeyText = privateKey;

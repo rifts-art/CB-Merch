@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Edit3, Eye, EyeOff, HardDrive, Plus, Trash2, X } from 'lucide-react';
+import { Edit3, Eye, EyeOff, Plus, Trash2, X } from 'lucide-react';
 import { AdminLayout } from '../components/admin/AdminLayout';
-import { DrivePickerModal } from '../components/admin/DrivePickerModal';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { FallbackImage } from '../components/ui/FallbackImage';
 import { TableRowSkeleton } from '../components/ui/Skeleton';
@@ -32,7 +31,6 @@ export default function AnnouncementManagement() {
   const [imagePath, setImagePath] = useState('');
   const [isPublished, setIsPublished] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [drivePickerOpen, setDrivePickerOpen] = useState(false);
 
   const loadAnnouncements = async () => {
     setLoading(true);
@@ -289,14 +287,6 @@ export default function AnnouncementManagement() {
                     placeholder="https://example.com/announcement.jpg"
                     className="flex-1 rounded-lg border border-[#29231F] bg-[#111111] px-3.5 py-2.5 font-mono text-xs text-white focus:border-[#795B45] focus:outline-none min-h-[44px]"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setDrivePickerOpen(true)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#795B45]/50 bg-[#29231F]/60 px-3 py-2 text-xs font-medium text-[#E8DDCE] hover:bg-[#795B45] hover:text-white transition-colors min-h-[44px] shrink-0"
-                  >
-                    <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
-                    Pick from Drive
-                  </button>
                   {imagePath && (
                     <div className="flex items-center gap-2 shrink-0">
                       {previewUrl && (
@@ -357,17 +347,6 @@ export default function AnnouncementManagement() {
         destructive
         onConfirm={handleDelete}
         onCancel={() => setDeleting(null)}
-      />
-
-      <DrivePickerModal
-        open={drivePickerOpen}
-        mode="image"
-        title="Select Announcement Image from Google Drive"
-        onSelect={(url) => {
-          setImagePath(url);
-          setDrivePickerOpen(false);
-        }}
-        onClose={() => setDrivePickerOpen(false)}
       />
     </AdminLayout>
   );
