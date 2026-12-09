@@ -30,9 +30,11 @@ async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
 
   const text = await res.text();
   let parsed: Record<string, unknown> = {};
+  let validJson = false;
   if (text) {
     try {
       parsed = JSON.parse(text) as Record<string, unknown>;
+      validJson = true;
     } catch {
       parsed = {};
     }
@@ -44,6 +46,10 @@ async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
         ? parsed.error
         : `Request failed (${res.status}).`;
     throw new Error(message);
+  }
+
+  if (text && !validJson) {
+    throw new Error('API endpoint returned an unexpected non-JSON response.');
   }
 
   return parsed as T;
