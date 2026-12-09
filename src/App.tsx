@@ -22,6 +22,7 @@ const MediaManagement = lazy(() => import('./pages/MediaManagement'));
 const WebsiteTextCms = lazy(() => import('./pages/WebsiteTextCms'));
 const AdminManagement = lazy(() => import('./pages/AdminManagement'));
 const WebsiteSettings = lazy(() => import('./pages/WebsiteSettings'));
+const GoogleWorkspace = lazy(() => import('./pages/GoogleWorkspace'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
 function RouteFallback() {
@@ -60,6 +61,7 @@ export default function App() {
                 <Route path="/admin/website-text" element={<WebsiteTextCms />} />
                 <Route path="/admin/team" element={<AdminManagement />} />
                 <Route path="/admin/settings" element={<WebsiteSettings />} />
+                <Route path="/admin/workspace" element={<GoogleWorkspace />} />
 
                 <Route path="*" element={<NotFound />} />
               </Routes>

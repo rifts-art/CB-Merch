@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Film, Layers, Megaphone, Home as HomeIcon, Image as ImageIcon, FileText } from 'lucide-react';
+import { ArrowRight, Film, Layers, Megaphone, Home as HomeIcon, Image as ImageIcon, FileText, HardDrive } from 'lucide-react';
 import { AdminLayout } from '../components/admin/AdminLayout';
 import { fetchAdminOverviewStats } from '../services/adminService';
 import type { AdminOverviewStats } from '../types';
@@ -78,6 +78,12 @@ export default function AdminDashboard() {
       desc: 'Edit navigation labels, About copy, Contact text, and footer copy.',
       to: '/admin/website-text',
       icon: FileText,
+    },
+    {
+      title: 'Google Workspace',
+      desc: 'Browse Google Drive assets, inspect Sheets tabs, and sync your CBMerch catalog.',
+      to: '/admin/workspace',
+      icon: HardDrive,
     },
   ];
 

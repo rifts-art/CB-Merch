@@ -8,14 +8,27 @@ import {
   hashPassword,
 } from './_lib/auth';
 import { jsonResponse, readJsonBody, sanitizeText, verifyMutationOrigin } from './_lib/http';
-import { appendTabRow, isSheetsConfigured, readTabRows, updateTabRowByKey } from './_lib/sheets';
+import {
+  appendTabRow,
+  getSheetsDiagnostics,
+  isSheetsConfigured,
+  readTabRows,
+  updateTabRowByKey,
+} from './_lib/sheets';
 
 export default async function handler(req: Request): Promise<Response> {
   const configured = isSheetsConfigured();
 
   if (req.method === 'GET') {
     if (!configured) {
-      return jsonResponse({ configured: false, authenticated: false, admin: null });
+      const diagnostics = getSheetsDiagnostics();
+      console.warn('admin-auth Google Sheets config diagnostics:', JSON.stringify(diagnostics));
+      return jsonResponse({
+        configured: false,
+        authenticated: false,
+        admin: null,
+        diagnostics,
+      });
     }
     try {
       const admin = await getAuthenticatedAdmin(req);

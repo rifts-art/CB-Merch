@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { getServerEnv, stripWrappingQuotes } from './env';
+import { getServerEnv, hasServerEnv, stripWrappingQuotes } from './env';
 
 export interface SheetRow {
   [key: string]: string;
@@ -168,6 +168,68 @@ function getSheetsConfig() {
     spreadsheetId,
     clientEmail,
     privateKey,
+  };
+}
+
+export interface SheetsEnvDiagnostics {
+  GOOGLE_SHEET_ID: {
+    exists: boolean;
+    nonEmpty: boolean;
+  };
+  GOOGLE_SERVICE_ACCOUNT_EMAIL: {
+    exists: boolean;
+    nonEmpty: boolean;
+  };
+  GOOGLE_PRIVATE_KEY: {
+    exists: boolean;
+    nonEmpty: boolean;
+    hasBeginPrivateKey: boolean;
+    hasEndPrivateKey: boolean;
+    validPemStructure: boolean;
+  };
+}
+
+export function getSheetsDiagnostics(): SheetsEnvDiagnostics {
+  const sheetIdExists = hasServerEnv('GOOGLE_SHEET_ID');
+  const emailExists = hasServerEnv('GOOGLE_SERVICE_ACCOUNT_EMAIL');
+  const keyExists = hasServerEnv('GOOGLE_PRIVATE_KEY');
+
+  const rawSheetId = getServerEnv('GOOGLE_SHEET_ID');
+  const rawEmail = getServerEnv('GOOGLE_SERVICE_ACCOUNT_EMAIL');
+  const rawKey = getServerEnv('GOOGLE_PRIVATE_KEY');
+
+  const normalizedId = normalizeSpreadsheetId(rawSheetId);
+  const normalizedEmail = stripWrappingQuotes(rawEmail);
+  const { privateKey, clientEmailFromJson } = extractServiceAccountFields(rawKey);
+
+  // Inspect normalized text (including escaped newlines / base64 / JSON extraction) using booleans only
+  let inspectedKeyText = stripWrappingQuotes(rawKey)
+    .replace(/\\\\r\\\\n/g, '\n')
+    .replace(/\\\\n/g, '\n')
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\r\n/g, '\n');
+
+  if (!/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(inspectedKeyText) && privateKey) {
+    inspectedKeyText = privateKey;
+  }
+
+  return {
+    GOOGLE_SHEET_ID: {
+      exists: sheetIdExists,
+      nonEmpty: normalizedId.length > 0,
+    },
+    GOOGLE_SERVICE_ACCOUNT_EMAIL: {
+      exists: emailExists,
+      nonEmpty: normalizedEmail.length > 0 || clientEmailFromJson.length > 0,
+    },
+    GOOGLE_PRIVATE_KEY: {
+      exists: keyExists,
+      nonEmpty: stripWrappingQuotes(rawKey).length > 0,
+      hasBeginPrivateKey: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(inspectedKeyText),
+      hasEndPrivateKey: /-----END [A-Z0-9 ]*PRIVATE KEY-----/.test(inspectedKeyText),
+      validPemStructure: PEM_KEY_PATTERN.test(privateKey),
+    },
   };
 }
 

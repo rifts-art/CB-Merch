@@ -15,9 +15,11 @@ import {
   Menu,
   X,
   Terminal,
+  HardDrive,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { AdminLoginForm } from '../../pages/AdminLogin';
+import { GoogleWorkspacePanel } from './GoogleWorkspacePanel';
 
 interface AdminLayoutProps {
   title: string;
@@ -28,11 +30,12 @@ interface AdminLayoutProps {
 export function AdminLayout({ title, breadcrumb, children }: AdminLayoutProps) {
   const { admin, loading, isConfigured, signOut } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [showWorkspaceSetup, setShowWorkspaceSetup] = useState(false);
 
   if (!isConfigured) {
     return (
-      <div className="min-h-screen bg-[#111111] text-white flex items-center justify-center p-4">
-        <div className="w-full max-w-2xl rounded-2xl border border-[#795B45]/40 bg-[#161311] p-6 sm:p-8 space-y-5">
+      <div className="min-h-screen bg-[#111111] text-white flex items-center justify-center p-4 py-10">
+        <div className="w-full max-w-4xl rounded-2xl border border-[#795B45]/40 bg-[#161311] p-6 sm:p-8 space-y-5">
           <div className="flex items-center justify-between">
             <Link to="/" className="font-display text-xl font-bold text-white">
               CBMerch Admin Setup
@@ -63,7 +66,17 @@ OWNER_PASSWORD="choose-a-strong-owner-password"`}
             <code className="font-mono text-[#E8DDCE]">media_library</code>) are created automatically
             on first access.
           </p>
-          <div className="flex items-center gap-3 pt-2">
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowWorkspaceSetup((prev) => !prev)}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#795B45] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#8C6B52] transition-colors"
+            >
+              <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
+              {showWorkspaceSetup
+                ? 'Hide Google Drive & Sheets Tools'
+                : 'Connect Google Drive & Sheets'}
+            </button>
             <Link
               to="/"
               className="inline-flex items-center justify-center rounded-lg border border-[#29231F] bg-[#111111] px-4 py-2.5 text-xs font-medium text-[#E8DDCE] hover:bg-[#29231F]"
@@ -71,6 +84,12 @@ OWNER_PASSWORD="choose-a-strong-owner-password"`}
               Return to Storefront
             </Link>
           </div>
+
+          {showWorkspaceSetup && (
+            <div className="pt-5 border-t border-[#29231F]">
+              <GoogleWorkspacePanel setupOnly />
+            </div>
+          )}
         </div>
       </div>
     );
@@ -96,6 +115,7 @@ OWNER_PASSWORD="choose-a-strong-owner-password"`}
     { label: 'Homepage Content', to: '/admin/homepage', icon: HomeIcon, end: false },
     { label: 'Images & Banners', to: '/admin/media', icon: ImageIcon, end: false },
     { label: 'Website Text', to: '/admin/website-text', icon: FileText, end: false },
+    { label: 'Google Workspace', to: '/admin/workspace', icon: HardDrive, end: false },
     ...(admin.role === 'OWNER'
       ? [
           { label: 'Admin Management', to: '/admin/team', icon: Shield, end: false },

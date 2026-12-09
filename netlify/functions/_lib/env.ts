@@ -6,18 +6,30 @@ interface NetlifyGlobal {
   };
 }
 
+export function hasServerEnv(name: string): boolean {
+  if (
+    typeof process !== 'undefined' &&
+    process.env &&
+    typeof process.env[name] === 'string'
+  ) {
+    return true;
+  }
+  const fromNetlify = (globalThis as NetlifyGlobal).Netlify?.env?.get?.(name);
+  return typeof fromNetlify === 'string';
+}
+
 /**
  * Reads server-side environment variables across Node.js (`process.env`)
  * and Netlify Functions v2 (`Netlify.env.get`) without exposing values.
  */
 export function getServerEnv(name: string): string {
   const fromProcess = typeof process !== 'undefined' && process.env ? process.env[name] : undefined;
-  if (typeof fromProcess === 'string' && fromProcess.length > 0) {
+  if (typeof fromProcess === 'string' && fromProcess.trim().length > 0) {
     return fromProcess;
   }
 
   const fromNetlify = (globalThis as NetlifyGlobal).Netlify?.env?.get?.(name);
-  if (typeof fromNetlify === 'string' && fromNetlify.length > 0) {
+  if (typeof fromNetlify === 'string' && fromNetlify.trim().length > 0) {
     return fromNetlify;
   }
 

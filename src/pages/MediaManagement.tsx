@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, Plus, Save, Trash2 } from 'lucide-react';
+import { Check, Copy, HardDrive, Plus, Save, Trash2 } from 'lucide-react';
 import { AdminLayout } from '../components/admin/AdminLayout';
+import { DrivePickerModal } from '../components/admin/DrivePickerModal';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { FallbackImage } from '../components/ui/FallbackImage';
 import { useAuth } from '../contexts/AuthContext';
@@ -41,6 +42,9 @@ export default function MediaManagement() {
   const [adding, setAdding] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<MediaLibraryItem | null>(null);
+  const [driveTarget, setDriveTarget] = useState<
+    { kind: 'slot'; key: string; label: string } | { kind: 'library' } | null
+  >(null);
 
   useEffect(() => {
     const initial: Record<string, string> = {};
@@ -184,15 +188,28 @@ export default function MediaManagement() {
                     className="w-full rounded-lg border border-[#29231F] bg-[#181513] px-3 py-2 font-mono text-[11px] text-white focus:border-[#795B45] focus:outline-none min-h-[38px]"
                   />
                   <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => handleSaveSlot(slot.key)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#795B45]/50 bg-[#29231F]/60 px-3 py-1.5 text-xs text-[#E8DDCE] hover:bg-[#795B45] hover:text-white disabled:opacity-50"
-                    >
-                      <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                      {isBusy ? 'Saving...' : 'Save URL'}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleSaveSlot(slot.key)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#795B45]/50 bg-[#29231F]/60 px-3 py-1.5 text-xs text-[#E8DDCE] hover:bg-[#795B45] hover:text-white disabled:opacity-50"
+                      >
+                        <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                        {isBusy ? 'Saving...' : 'Save URL'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDriveTarget({ kind: 'slot', key: slot.key, label: slot.label })
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#29231F] bg-[#181513] px-2.5 py-1.5 text-xs text-[#E8DDCE] hover:bg-[#29231F] hover:text-white"
+                        title="Pick or upload from Google Drive"
+                      >
+                        <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
+                        Drive
+                      </button>
+                    </div>
                     {content[slot.key] && (
                       <button
                         type="button"
@@ -250,14 +267,24 @@ export default function MediaManagement() {
               <option value="product-banners">Product Banners</option>
               <option value="product-previews">Product Previews</option>
             </select>
-            <input
-              type="url"
-              required
-              value={newUrl}
-              onChange={(e) => setNewUrl(e.target.value)}
-              placeholder="https://example.com/asset.webp"
-              className="md:col-span-3 rounded-lg border border-[#29231F] bg-[#181513] px-3 py-2 font-mono text-xs text-white focus:border-[#795B45] focus:outline-none min-h-[40px]"
-            />
+            <div className="md:col-span-3 flex gap-1.5">
+              <input
+                type="url"
+                required
+                value={newUrl}
+                onChange={(e) => setNewUrl(e.target.value)}
+                placeholder="https://example.com/asset.webp"
+                className="flex-1 min-w-0 rounded-lg border border-[#29231F] bg-[#181513] px-3 py-2 font-mono text-xs text-white focus:border-[#795B45] focus:outline-none min-h-[40px]"
+              />
+              <button
+                type="button"
+                onClick={() => setDriveTarget({ kind: 'library' })}
+                className="rounded-lg border border-[#29231F] bg-[#181513] px-2.5 py-2 text-xs text-[#E8DDCE] hover:bg-[#29231F] hover:text-white shrink-0 min-h-[40px]"
+                title="Pick from Google Drive"
+              >
+                <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
             <button
               type="submit"
               disabled={adding}
@@ -346,6 +373,27 @@ export default function MediaManagement() {
         destructive
         onConfirm={handleDeleteAsset}
         onCancel={() => setDeleting(null)}
+      />
+
+      <DrivePickerModal
+        open={Boolean(driveTarget)}
+        mode={driveTarget?.kind === 'slot' ? 'image' : newType}
+        title={
+          driveTarget?.kind === 'slot'
+            ? `Select ${driveTarget.label} from Google Drive`
+            : 'Select Media Asset from Google Drive'
+        }
+        onSelect={(url, file) => {
+          if (driveTarget?.kind === 'slot') {
+            setSlotUrls((prev) => ({ ...prev, [driveTarget.key]: url }));
+          } else if (driveTarget?.kind === 'library') {
+            setNewUrl(url);
+            if (!newLabel.trim()) setNewLabel(file.name);
+            setNewType(file.mimeType.startsWith('video/') ? 'video' : 'image');
+          }
+          setDriveTarget(null);
+        }}
+        onClose={() => setDriveTarget(null)}
       />
     </AdminLayout>
   );
