@@ -140,3 +140,7 @@ export default async function handler(req: Request): Promise<Response> {
 
   return jsonResponse({ error: 'Unsupported action.' }, 400);
 }
+
+export const config = {
+  path: '/api/admin-auth',
+};

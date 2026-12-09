@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { getServerEnv, stripWrappingQuotes } from './env';
 import { isSecureRequest, jsonResponse, parseCookies, verifyMutationOrigin } from './http';
 import { appendTabRow, isSheetsConfigured, readTabRows, updateTabRowByKey } from './sheets';
 
@@ -23,9 +24,9 @@ interface TokenPayload {
 }
 
 function getSessionSecret(): string {
-  const secret = (process.env.ADMIN_SESSION_SECRET || '').trim();
+  const secret = stripWrappingQuotes(getServerEnv('ADMIN_SESSION_SECRET'));
   if (secret.length >= 16) return secret;
-  const pk = (process.env.GOOGLE_PRIVATE_KEY || '').trim();
+  const pk = getServerEnv('GOOGLE_PRIVATE_KEY').trim();
   if (pk) {
     return crypto.createHash('sha256').update(`cbmerch-session:${pk}`).digest('hex');
   }
@@ -53,7 +54,7 @@ export function verifyPassword(password: string, storedHash: string): boolean {
 }
 
 export function hashInviteToken(token: string): string {
-  const secret = (process.env.ADMIN_INVITE_SECRET || getSessionSecret()).trim();
+  const secret = stripWrappingQuotes(getServerEnv('ADMIN_INVITE_SECRET')) || getSessionSecret();
   return crypto.createHash('sha256').update(`${secret}:${token}`).digest('hex');
 }
 
@@ -127,10 +128,10 @@ export async function authenticateAdminCredentials(
   const existing = rows.find((r) => (r.email || '').trim().toLowerCase() === email);
 
   // Environment-configured Owner credentials always take precedence so rotating env vars works cleanly
-  const envOwnerEmail = (process.env.OWNER_EMAIL || process.env.ADMIN_OWNER_EMAIL || '')
-    .trim()
-    .toLowerCase();
-  const envOwnerPassword = process.env.OWNER_PASSWORD || process.env.ADMIN_OWNER_PASSWORD || '';
+  const envOwnerEmail = stripWrappingQuotes(
+    getServerEnv('OWNER_EMAIL') || getServerEnv('ADMIN_OWNER_EMAIL')
+  ).toLowerCase();
+  const envOwnerPassword = getServerEnv('OWNER_PASSWORD') || getServerEnv('ADMIN_OWNER_PASSWORD');
   if (envOwnerEmail && envOwnerPassword && email === envOwnerEmail) {
     const expectedHash = crypto.createHash('sha256').update(envOwnerPassword).digest();
     const actualHash = crypto.createHash('sha256').update(password).digest();

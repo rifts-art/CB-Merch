@@ -130,3 +130,7 @@ export default async function handler(req: Request): Promise<Response> {
     return jsonResponse({ error: 'Admin team operation failed.' }, 500);
   }
 }
+
+export const config = {
+  path: '/api/admin-team',
+};

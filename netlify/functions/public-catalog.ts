@@ -112,3 +112,7 @@ export default async function handler(req: Request): Promise<Response> {
     return jsonResponse({ error: 'Unable to load resources right now.' }, 500);
   }
 }
+
+export const config = {
+  path: '/api/public-catalog',
+};

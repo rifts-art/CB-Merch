@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { getServerEnv, stripWrappingQuotes } from './env';
 
 export interface SheetRow {
   [key: string]: string;
@@ -69,14 +70,101 @@ export const TAB_HEADERS: Record<string, string[]> = {
   ],
 };
 
-function getSheetsConfig() {
-  const spreadsheetId = (process.env.GOOGLE_SHEET_ID || '').trim();
-  const clientEmail = (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || '').trim();
-  const rawKey = process.env.GOOGLE_PRIVATE_KEY || '';
-  const privateKey = rawKey.replace(/\\n/g, '\n').trim();
+const PEM_KEY_PATTERN =
+  /-----BEGIN ([A-Z0-9 ]*PRIVATE KEY)-----([\s\S]*?)-----END \1-----/;
+
+function normalizeSpreadsheetId(raw: string): string {
+  const cleaned = stripWrappingQuotes(raw);
+  if (!cleaned) return '';
+  const urlMatch = cleaned.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  return urlMatch ? urlMatch[1] : cleaned;
+}
+
+function normalizePemBody(raw: string): string {
+  let candidate = stripWrappingQuotes(raw);
+  if (!candidate) return '';
+
+  // Support JSON-escaped strings or raw newline variants
+  candidate = candidate
+    .replace(/\\\\r\\\\n/g, '\n')
+    .replace(/\\\\n/g, '\n')
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\r\n/g, '\n')
+    .trim();
+
+  // Support Base64-encoded PEM strings stored to bypass UI newline handling
+  if (!PEM_KEY_PATTERN.test(candidate) && /^[A-Za-z0-9+/=\s]+$/.test(candidate) && candidate.length > 64) {
+    try {
+      const decoded = Buffer.from(candidate.replace(/\s+/g, ''), 'base64').toString('utf8').trim();
+      const decodedNormalized = decoded.replace(/\\n/g, '\n').replace(/\r\n/g, '\n').trim();
+      if (PEM_KEY_PATTERN.test(decodedNormalized)) {
+        candidate = decodedNormalized;
+      }
+    } catch {
+      // Ignore invalid base64
+    }
+  }
+
+  const pemMatch = candidate.match(PEM_KEY_PATTERN);
+  if (!pemMatch) return '';
+
+  const label = pemMatch[1];
+  const bodyNoSpaces = pemMatch[2].replace(/\s+/g, '');
+  if (!bodyNoSpaces) return '';
+
+  const wrappedLines = bodyNoSpaces.match(/.{1,64}/g) || [];
+  return `-----BEGIN ${label}-----\n${wrappedLines.join('\n')}\n-----END ${label}-----\n`;
+}
+
+function extractServiceAccountFields(rawKeyInput: string): {
+  privateKey: string;
+  clientEmailFromJson: string;
+} {
+  let trimmed = stripWrappingQuotes(rawKeyInput);
+  if (!trimmed) {
+    return { privateKey: '', clientEmailFromJson: '' };
+  }
+
+  // Handle full Service Account JSON pasted into GOOGLE_PRIVATE_KEY
+  if (trimmed.startsWith('{') || trimmed.includes('"private_key"')) {
+    try {
+      const parsed = JSON.parse(trimmed) as { private_key?: string; client_email?: string };
+      return {
+        privateKey: typeof parsed.private_key === 'string' ? normalizePemBody(parsed.private_key) : '',
+        clientEmailFromJson: typeof parsed.client_email === 'string' ? parsed.client_email.trim() : '',
+      };
+    } catch {
+      // Try unescaping quotes once if double-serialized JSON was pasted
+      try {
+        const unescaped = trimmed.replace(/\\"/g, '"');
+        const parsed = JSON.parse(unescaped) as { private_key?: string; client_email?: string };
+        return {
+          privateKey: typeof parsed.private_key === 'string' ? normalizePemBody(parsed.private_key) : '',
+          clientEmailFromJson: typeof parsed.client_email === 'string' ? parsed.client_email.trim() : '',
+        };
+      } catch {
+        // Fall through to PEM normalization
+      }
+    }
+  }
 
   return {
-    configured: Boolean(spreadsheetId && clientEmail && privateKey.includes('BEGIN PRIVATE KEY')),
+    privateKey: normalizePemBody(trimmed),
+    clientEmailFromJson: '',
+  };
+}
+
+function getSheetsConfig() {
+  const spreadsheetId = normalizeSpreadsheetId(getServerEnv('GOOGLE_SHEET_ID'));
+  const rawEmail = stripWrappingQuotes(getServerEnv('GOOGLE_SERVICE_ACCOUNT_EMAIL'));
+  const rawKey = getServerEnv('GOOGLE_PRIVATE_KEY');
+
+  const { privateKey, clientEmailFromJson } = extractServiceAccountFields(rawKey);
+  const clientEmail = rawEmail || clientEmailFromJson;
+
+  return {
+    configured: Boolean(spreadsheetId && clientEmail && PEM_KEY_PATTERN.test(privateKey)),
     spreadsheetId,
     clientEmail,
     privateKey,

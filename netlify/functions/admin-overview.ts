@@ -31,3 +31,7 @@ export default async function handler(req: Request): Promise<Response> {
     return jsonResponse({ error: 'Unable to load overview statistics.' }, 500);
   }
 }
+
+export const config = {
+  path: '/api/admin-overview',
+};
